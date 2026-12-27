@@ -25,4 +25,4 @@ WebSocket telemetry panels.
 - Keep API and WebSocket URLs configurable through Vite environment variables.
 - Preserve the `/api` and `/ws` proxy paths used by local development.
 - Do not commit `node_modules/` or `dist/`.
-- Run `npm install` and `npm run build` after dependency or source changes.
+- Run `npm ci` and `npm run build` for a reproducible install and validation.

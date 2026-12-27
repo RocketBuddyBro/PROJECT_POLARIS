@@ -67,6 +67,6 @@ pytest -q
 Run from `frontend/`:
 
 ```bash
-npm install
+npm ci
 npm run build
 ```
