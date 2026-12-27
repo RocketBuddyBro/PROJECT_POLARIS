@@ -191,21 +191,11 @@ cd backend
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 
 # Frontend setup
 cd ../frontend
 npm install
-
-# Run simulation engine
-cd ../simulation
-python engine.py
-
-# Run backend
-cd ../backend
-uvicorn main:app --reload
-
-# Run frontend
-cd ../frontend
 npm run dev
 ```
 
@@ -217,6 +207,17 @@ NASA_POWER_API_KEY=your_key
 TOMTOM_API_KEY=your_key
 JWT_SECRET=your_secret
 ```
+
+---
+
+## Repository Guide
+
+Folder-level `README.md` files explain every source folder, its program files,
+dependencies, safe edits, and change boundaries. The central map is
+[docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+
+Generated folders (`.venv/`, `node_modules/`, `.pytest_cache/`,
+`__pycache__/`, and `dist/`) are intentionally excluded from the guide.
 
 ---
 

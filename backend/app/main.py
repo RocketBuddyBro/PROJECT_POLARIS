@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.routes import shipments, simulation, alerts, audit, health
 from app.api.websocket import manager
-from app.core.runtime import RuntimeState
+from app.runtime import RuntimeState
 from app.core.simulation.engine import SimulationEngine
 from app.core.simulation.thermal import ThermalModel
 from app.db.storage import SQLiteStore

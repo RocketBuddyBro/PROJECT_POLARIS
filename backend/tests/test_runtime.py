@@ -3,7 +3,7 @@
 import asyncio
 from datetime import datetime
 
-from app.core.runtime import RuntimeState
+from app.runtime import RuntimeState
 from app.core.simulation.engine import SimulationEngine
 from app.core.simulation.thermal import ThermalModel
 from app.db.storage import SQLiteStore

@@ -1,4 +1,4 @@
-"""Shared runtime state and POLARIS event processing."""
+"""Application runtime state and POLARIS event processing."""
 
 import hashlib
 import json

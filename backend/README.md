@@ -59,10 +59,10 @@ backend/
 ├── app/
 │   ├── main.py              # FastAPI application
 │   ├── config.py            # Configuration
+│   ├── runtime.py           # Persistence, alert, and audit coordination
 │   ├── api/                 # API routes
 │   ├── core/                # Core logic
 │   │   ├── simulation/      # Simulation engine
-│   │   ├── runtime.py       # Persistence, alert, and audit coordination
 │   │   ├── intelligence/    # AI/ML models
 │   │   ├── security/        # Security & trust
 │   │   └── external/        # External APIs
@@ -73,6 +73,10 @@ backend/
 ├── requirements.txt         # Dependencies
 └── pyproject.toml          # Project config
 ```
+
+Each source folder has a local `README.md` that lists its program files,
+dependencies, safe edits, and change boundaries. Start with `app/README.md`
+and follow the folder-specific guide before changing a module.
 
 ### Environment Variables
 
