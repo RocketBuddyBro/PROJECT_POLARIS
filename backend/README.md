@@ -62,11 +62,12 @@ backend/
 │   ├── api/                 # API routes
 │   ├── core/                # Core logic
 │   │   ├── simulation/      # Simulation engine
+│   │   ├── runtime.py       # Persistence, alert, and audit coordination
 │   │   ├── intelligence/    # AI/ML models
 │   │   ├── security/        # Security & trust
 │   │   └── external/        # External APIs
 │   ├── models/              # Pydantic models
-│   ├── db/                  # Database
+│   ├── db/                  # SQLite repository
 │   └── utils/               # Utilities
 ├── tests/                   # Test suite
 ├── requirements.txt         # Dependencies
@@ -147,19 +148,20 @@ Parameters are configured in `app/core/simulation/thermal.py`
 
 ## Deployment
 
-### Docker
+### Docker Compose
 
 ```bash
-# Build image
-docker build -t polaris-backend .
-
-# Run container
-docker run -p 8001:8001 polaris-backend
+# From the repository root
+docker compose -f deployment/docker-compose.yml up --build
 ```
 
-### AWS Deployment
+The backend is available on port 8001 and the dashboard on port 8080.
 
-See `docs/DEPLOYMENT.md` for AWS deployment instructions.
+### Current Limitations
+
+- External weather and space-weather feeds are not yet wired into the runtime.
+- HMAC signing, JWT/RBAC, and reconnect reconciliation remain pending.
+- The dashboard uses the local FastAPI API and WebSocket endpoints.
 
 ## License
 

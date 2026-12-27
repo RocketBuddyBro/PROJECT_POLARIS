@@ -1,226 +1,82 @@
 # POLARIS Implementation Status
 
-## Phase 1: Foundation Setup — COMPLETED
+**Last updated:** December 27, 2026
 
-**Date:** December 27, 2026  
-**Status:** ✅ Complete  
-**Duration:** Day 1
+## Current Status
 
----
+The repository now contains a working backend/demo integration and a React 2D dashboard. The implemented slice is suitable for a local end-to-end demonstration, but it is not yet a production cloud platform.
 
-## Completed Components
+## Implemented
 
-### 1. Repository Structure
-- ✅ Initialized project structure (backend, frontend, docs, scenarios, data)
-- ✅ Set up Git repository
-- ✅ Created .gitignore
-- ✅ Created README.md with project overview
+### Backend and simulation
 
-### 2. Backend Foundation
-- ✅ Python 3.12 environment configured
-- ✅ FastAPI application skeleton (`backend/app/main.py`)
-- ✅ Configuration management (`backend/app/config.py`)
-- ✅ Pydantic models for all core entities:
-  - Shipment (`backend/app/models/shipment.py`)
-  - Sensor Reading (`backend/app/models/sensor.py`)
-  - Alert (`backend/app/models/alert.py`)
-  - Audit Entry (`backend/app/models/audit.py`)
-  - Scenario (`backend/app/models/scenario.py`)
+- FastAPI application with CORS and application lifespan management
+- Physics-based thermal model with working, degraded, failed, and off compressor states
+- Multi-shipment simulation engine
+- Scenario application for cooler failure, door opening, weather stress, tamper, and signal loss
+- Real start, stop, and scenario-trigger API behavior
+- Telemetry callback connected to WebSocket broadcasting
+- Shipment, reading, alert, and audit persistence through SQLite
+- Demo shipment seeding from `data/demo_shipments.json`
 
-### 3. Thermal Physics Model
-- ✅ Implemented lumped thermal model (`backend/app/core/simulation/thermal.py`)
-- ✅ Equation: C_eff × dT/dt = UA(T_ambient - T) - Q_cooling + Q_door
-- ✅ Configurable thermal parameters
-- ✅ Compressor state modeling (working, degraded, failed)
-- ✅ Door state modeling (open, closed)
-- ✅ Sensor noise simulation
-- ✅ Physics validation for anomaly detection
-- ✅ **13 unit tests passing** (`backend/tests/test_thermal.py`)
+### Trust and alerting
 
-### 4. Simulation Engine
-- ✅ Core simulation loop (`backend/app/core/simulation/engine.py`)
-- ✅ Multi-shipment simulation support
-- ✅ Scenario application system
-- ✅ Telemetry generation
-- ✅ Route interpolation (simplified)
-- ✅ Humidity modeling
+- Tampered-reading generation with low trust score
+- Runtime alert generation for tamper and safe-range violations
+- Alert acknowledgement and persisted alert state
+- SHA-256 hash-chained audit entries
+- Audit-chain verification endpoint
+- Sensor reading history persisted by shipment
 
-### 5. API Layer
-- ✅ FastAPI application with CORS (`backend/app/main.py`)
-- ✅ REST endpoints:
-  - `GET /health` — Health check
-  - `GET /api/shipments` — List shipments
-  - `GET /api/shipments/{id}` — Get shipment details
-  - `POST /api/shipments` — Create shipment
-  - `GET /api/simulation/scenarios` — List scenarios
-  - `POST /api/simulation/start` — Start simulation
-  - `POST /api/simulation/stop` — Stop simulation
-  - `POST /api/simulation/scenario` — Trigger scenario
-  - `GET /api/alerts` — List alerts
-  - `POST /api/alerts/{id}/acknowledge` — Acknowledge alert
-  - `GET /api/audit/log` — Get audit trail
-  - `GET /api/audit/verify` — Verify audit chain
-- ✅ WebSocket endpoints:
-  - `/ws/shipments/{id}` — Shipment telemetry stream
-  - `/ws/alerts` — Alert stream
-  - `/ws/simulation` — Simulation events
-- ✅ WebSocket connection manager (`backend/app/api/websocket.py`)
+### Dashboard
 
-### 6. Testing
-- ✅ Thermal model tests (13 tests, all passing)
-- ✅ API endpoint tests (manual verification)
-- ✅ Test infrastructure set up (pytest, pytest-asyncio)
+- React and Vite dashboard
+- Leaflet route map
+- Live shipment telemetry over WebSocket
+- Live temperature, humidity, trust, and sequence display
+- Scenario controls
+- Alert list
+- Audit verification result
 
----
+### Repository and deployment
 
-## Verified Functionality
+- `data/` cargo profiles and demo shipment data
+- `scenarios/` declarative demo scenarios
+- `deployment/` Docker Compose and Nginx configuration
+- GitHub Actions backend test and frontend build workflow
 
-### Backend Server
-- ✅ Server runs successfully on port 8001
-- ✅ Health check endpoint responding
-- ✅ API endpoints accessible
-- ✅ Simulation scenarios loaded
+## Validation
 
-### Thermal Model Tests
-```
-tests/test_thermal.py::TestThermalParameters::test_effective_thermal_capacity PASSED
-tests/test_thermal.py::TestThermalParameters::test_cooling_rate_working PASSED
-tests/test_thermal.py::TestThermalParameters::test_cooling_rate_degraded PASSED
-tests/test_thermal.py::TestThermalParameters::test_cooling_rate_failed PASSED
-tests/test_thermal.py::TestThermalParameters::test_door_heat_load_closed PASSED
-tests/test_thermal.py::TestThermalParameters::test_door_heat_load_open PASSED
-tests/test_thermal.py::TestThermalModel::test_temperature_stable_with_working_compressor PASSED
-tests/test_thermal.py::TestThermalModel::test_temperature_rises_with_failed_compressor PASSED
-tests/test_thermal.py::TestThermalModel::test_temperature_rises_faster_with_door_open PASSED
-tests/test_thermal.py::TestThermalModel::test_simulate_trajectory PASSED
-tests/test_thermal.py::TestThermalModel::test_predict_holdover_time PASSED
-tests/test_thermal.py::TestThermalModel::test_validate_physics PASSED
-tests/test_thermal.py::TestThermalModel::test_sensor_noise PASSED
+The complete backend test suite currently reports:
 
-============================== 13 passed in 0.02s ==============================
+```text
+16 passed
 ```
 
----
+The suite covers:
 
-## Known Limitations
+- Thermal model behavior
+- SQLite persistence
+- Telemetry history
+- Tamper alert generation
+- Audit-chain verification
+- FastAPI simulation control and scenario triggering
 
-1. **In-memory storage only** — No database persistence yet (SQLite planned for Phase 2)
-2. **Simplified route interpolation** — Linear interpolation between origin and destination
-3. **No external API integration** — Weather, traffic, satellite APIs not yet integrated
-4. **No intelligence engine** — Spoilage prediction, anomaly detection, trust scoring not yet implemented
-5. **No security layer** — HMAC signing, replay detection, audit chain not yet implemented
-6. **Frontend not started** — React dashboard not yet created
+## Remaining Work
 
----
+1. Integrate live Open-Meteo, NASA POWER, and NOAA SWPC feeds.
+2. Add explainable spoilage-risk and rerouting intelligence.
+3. Add HMAC signing and replay protection.
+4. Add JWT authentication and role-based access control.
+5. Add a real offline queue and reconnect reconciliation flow.
+6. Add full AWS/DynamoDB deployment adapters.
+7. Add frontend component and end-to-end browser tests.
+8. Add external API timeouts, caching, and fallback behavior.
 
-## Next Steps: Phase 2
+## Known Constraints
 
-### Day 2: Simulation-Backend-Frontend Integration
-
-**Priority:** Get end-to-end data flow working
-
-1. **Database Setup**
-   - Implement SQLite persistence
-   - Create database repositories
-   - Add data seeding script
-
-2. **Simulation-Backend Integration**
-   - Connect simulation engine to API
-   - Implement simulation start/stop endpoints
-   - Wire telemetry to WebSocket broadcasting
-
-3. **Frontend Foundation**
-   - Set up React + Vite + TypeScript
-   - Create basic dashboard layout
-   - Implement WebSocket connection
-   - Display live temperature chart
-
-4. **End-to-End Demo**
-   - Start simulation via API
-   - Stream telemetry to frontend
-   - Display shipment on map
-
-**Acceptance Criteria:**
-- ✅ Simulation generates telemetry
-- ✅ WebSocket streams telemetry to frontend
-- ✅ Dashboard displays live temperature
-- ✅ Shipment location shown on map
-
----
-
-## Files Created (Phase 1)
-
-### Backend
-```
-backend/
-├── app/
-│   ├── __init__.py
-│   ├── main.py
-│   ├── config.py
-│   ├── api/
-│   │   ├── __init__.py
-│   │   ├── websocket.py
-│   │   └── routes/
-│   │       ├── __init__.py
-│   │       ├── health.py
-│   │       ├── shipments.py
-│   │       ├── simulation.py
-│   │       ├── alerts.py
-│   │       └── audit.py
-│   ├── core/
-│   │   ├── simulation/
-│   │   │   ├── __init__.py
-│   │   │   ├── thermal.py
-│   │   │   └── engine.py
-│   │   ├── intelligence/
-│   │   │   └── __init__.py
-│   │   ├── security/
-│   │   │   └── __init__.py
-│   │   └── external/
-│   │       └── __init__.py
-│   ├── models/
-│   │   ├── __init__.py
-│   │   ├── shipment.py
-│   │   ├── sensor.py
-│   │   ├── alert.py
-│   │   ├── audit.py
-│   │   └── scenario.py
-│   ├── db/
-│   │   └── __init__.py
-│   └── utils/
-│       └── __init__.py
-├── tests/
-│   └── test_thermal.py
-├── requirements.txt
-├── pyproject.toml
-├── .env.example
-└── test_api.py
-```
-
-### Documentation
-```
-docs/
-└── IMPLEMENTATION_STATUS.md
-```
-
----
-
-## Team Notes
-
-**Technology Stack Decisions:**
-- Python 3.12 (not 3.14 — compatibility issues with pydantic-core)
-- FastAPI 0.115.6
-- Pydantic 2.10.4
-- SQLite for local development
-- WebSocket for real-time streaming
-
-**Architecture Principles Applied:**
-- Modular structure with clear separation of concerns
-- Physics-based simulation (not random noise)
-- Explainable models (thermal equations documented)
-- Test-driven development (13 tests passing)
-- API-first design (contracts defined)
-
----
-
-**Status:** Phase 1 complete. Ready to proceed to Phase 2.
+- Route interpolation remains linear.
+- Environmental feeds remain simulated or absent.
+- The audit chain is persisted locally, but telemetry is not yet HMAC signed.
+- Offline signal-loss currently acts as a scenario flag rather than a full local queue.
+- The dashboard build requires Node.js 20+ and has not been executed in this environment.

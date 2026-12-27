@@ -35,6 +35,8 @@ class SimulationState:
     elapsed_time: float
     sequence_number: int = 0
     location: Optional[Location] = None
+    tamper_active: bool = False
+    signal_loss: bool = False
 
 
 @dataclass
@@ -211,8 +213,11 @@ class SimulationEngine:
         if "ambient_temp" in effects:
             state.ambient_temp = effects["ambient_temp"]
         
-        # Tamper flag (handled in sensor generation)
-        # This is a placeholder - actual tampering is handled in telemetry generation
+        if "tamper" in effects:
+            state.tamper_active = bool(effects["tamper"])
+
+        if "signal_loss" in effects:
+            state.signal_loss = bool(effects["signal_loss"])
     
     def _update_simulation(self, state: SimulationState):
         """Update a single simulation state."""
@@ -272,6 +277,12 @@ class SimulationEngine:
         # Reset ambient temperature (would fetch from weather API in real implementation)
         if "ambient_temp" in effects:
             state.ambient_temp = 32.0  # Default ambient
+
+        if "tamper" in effects:
+            state.tamper_active = False
+
+        if "signal_loss" in effects:
+            state.signal_loss = False
     
     def _calculate_humidity(self, temperature: float, door_state: DoorState) -> float:
         """Calculate humidity based on temperature and door state."""
@@ -325,7 +336,7 @@ class SimulationEngine:
         true_temp = state.current_temp
         
         # If tampered, use fake "normal" temperature
-        if tampered:
+        if tampered or state.tamper_active:
             reported_temp = 4.0  # Always shows "safe"
             reported_humidity = 65.0
         else:
@@ -347,7 +358,8 @@ class SimulationEngine:
                 CompressorStatus.DEGRADED if state.compressor_state == CompressorState.DEGRADED else CompressorStatus.FAILED
             ),
             location=state.location or Location(lat=0, lon=0),
-            sequence_number=state.sequence_number
+            sequence_number=state.sequence_number,
+            trust_score=20 if tampered or state.tamper_active else 100,
         )
         
         return reading

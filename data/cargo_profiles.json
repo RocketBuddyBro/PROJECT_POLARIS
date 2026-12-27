@@ -1,0 +1,20 @@
+{
+  "vaccine": {
+    "min_temp": 2.0,
+    "max_temp": 8.0,
+    "max_excursion_time": 3600,
+    "freeze_threshold": 2.0
+  },
+  "produce": {
+    "min_temp": 4.0,
+    "max_temp": 12.0,
+    "max_excursion_time": 7200,
+    "freeze_threshold": 0.0
+  },
+  "frozen": {
+    "min_temp": -25.0,
+    "max_temp": -15.0,
+    "max_excursion_time": 1800,
+    "freeze_threshold": -25.0
+  }
+}

@@ -1,36 +1,33 @@
 """Alert API routes."""
 
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from app.models.alert import Alert, AlertAcknowledge
 
 router = APIRouter()
 
-# In-memory storage for now
-_alerts: dict = {}
-
 
 @router.get("/alerts", response_model=List[Alert])
-async def list_alerts(shipment_id: Optional[str] = None):
+async def list_alerts(request: Request, shipment_id: Optional[str] = None):
     """List active alerts."""
-    alerts = list(_alerts.values())
-    
-    if shipment_id:
-        alerts = [a for a in alerts if a.shipment_id == shipment_id]
-    
-    return alerts
+    return request.app.state.runtime.list_alerts(shipment_id)
 
 
 @router.post("/alerts/{alert_id}/acknowledge")
-async def acknowledge_alert(alert_id: str, ack: AlertAcknowledge):
+async def acknowledge_alert(
+    alert_id: str,
+    ack: AlertAcknowledge,
+    request: Request,
+):
     """Acknowledge an alert."""
-    if alert_id not in _alerts:
+    try:
+        request.app.state.runtime.acknowledge_alert(
+            alert_id,
+            ack.acknowledged_by,
+        )
+    except KeyError:
         raise HTTPException(status_code=404, detail="Alert not found")
-    
-    alert = _alerts[alert_id]
-    alert.acknowledged = True
-    alert.acknowledged_at = datetime.utcnow()
     
     return {
         "status": "acknowledged",

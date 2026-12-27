@@ -12,34 +12,40 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.routes import shipments, simulation, alerts, audit, health
 from app.api.websocket import manager
+from app.core.runtime import RuntimeState
 from app.core.simulation.engine import SimulationEngine
 from app.core.simulation.thermal import ThermalModel
-
-# Global simulation engine
-simulation_engine: SimulationEngine = None
+from app.db.storage import SQLiteStore
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
-    global simulation_engine
-    
-    # Initialize simulation engine
     thermal_model = ThermalModel()
     simulation_engine = SimulationEngine(
         thermal_model=thermal_model,
         update_interval=settings.simulation_update_interval,
         time_step=settings.simulation_tick_rate
     )
-    
-    # Start simulation loop in background
-    asyncio.create_task(simulation_engine.run())
-    
-    yield
-    
-    # Cleanup
-    if simulation_engine:
+    runtime = RuntimeState(
+        store=SQLiteStore(settings.database_url),
+        engine=simulation_engine,
+    )
+    runtime.initialize()
+    runtime.seed_demo_data()
+    simulation_engine.add_telemetry_callback(runtime.handle_telemetry)
+    app.state.runtime = runtime
+
+    task = asyncio.create_task(simulation_engine.run())
+    try:
+        yield
+    finally:
         simulation_engine.stop()
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 # Create FastAPI app

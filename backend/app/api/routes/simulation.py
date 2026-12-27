@@ -1,47 +1,25 @@
 """Simulation API routes."""
 
-from typing import List, Optional
-from fastapi import APIRouter, HTTPException
+import json
+from pathlib import Path
+from typing import List
+from fastapi import APIRouter, HTTPException, Request
 
 from app.models.scenario import Scenario, ScenarioTrigger
 
 router = APIRouter()
 
-# Placeholder scenarios
-_available_scenarios = [
-    {
-        "id": "compressor_failure",
-        "name": "Refrigeration Failure",
-        "description": "Compressor stops working, temperature begins rising",
-        "type": "equipment",
-        "duration": 300,
-        "effects": {"compressor_status": "failed"}
-    },
-    {
-        "id": "door_open",
-        "name": "Door Opening",
-        "description": "Door opens, allowing warm air to enter",
-        "type": "equipment",
-        "duration": 60,
-        "effects": {"door_state": "open"}
-    },
-    {
-        "id": "weather_stress",
-        "name": "Weather Stress",
-        "description": "Extreme weather conditions along route",
-        "type": "weather",
-        "duration": 600,
-        "effects": {"ambient_temp": 40.0}
-    },
-    {
-        "id": "sensor_tamper",
-        "name": "Sensor Tampering",
-        "description": "Attacker manipulates sensor readings",
-        "type": "tamper",
-        "duration": 120,
-        "effects": {"tamper": True}
-    }
-]
+_scenario_path = next(
+    (
+        parent / "scenarios" / "demo_scenarios.json"
+        for parent in Path(__file__).resolve().parents
+        if (parent / "scenarios" / "demo_scenarios.json").exists()
+    ),
+    None,
+)
+if _scenario_path is None:
+    raise FileNotFoundError("demo_scenarios.json was not found")
+_available_scenarios = json.loads(_scenario_path.read_text(encoding="utf-8"))
 
 
 @router.get("/simulation/scenarios", response_model=List[Scenario])
@@ -51,9 +29,14 @@ async def list_scenarios():
 
 
 @router.post("/simulation/start")
-async def start_simulation(shipment_id: str):
+async def start_simulation(shipment_id: str, request: Request):
     """Start simulation for a shipment."""
-    # Placeholder - will be implemented with simulation engine
+    runtime = request.app.state.runtime
+    shipment = runtime.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    runtime.engine.start_simulation(shipment)
     return {
         "status": "started",
         "shipment_id": shipment_id,
@@ -62,8 +45,9 @@ async def start_simulation(shipment_id: str):
 
 
 @router.post("/simulation/stop")
-async def stop_simulation(shipment_id: str):
+async def stop_simulation(shipment_id: str, request: Request):
     """Stop simulation for a shipment."""
+    request.app.state.runtime.engine.stop_simulation(shipment_id)
     return {
         "status": "stopped",
         "shipment_id": shipment_id,
@@ -72,7 +56,7 @@ async def stop_simulation(shipment_id: str):
 
 
 @router.post("/simulation/scenario")
-async def trigger_scenario(trigger: ScenarioTrigger):
+async def trigger_scenario(trigger: ScenarioTrigger, request: Request):
     """Trigger a disruption scenario."""
     # Find scenario
     scenario = next((s for s in _available_scenarios if s["id"] == trigger.scenario_id), None)
@@ -80,7 +64,28 @@ async def trigger_scenario(trigger: ScenarioTrigger):
     if not scenario:
         raise HTTPException(status_code=404, detail="Scenario not found")
     
-    # Placeholder - will be implemented with simulation engine
+    runtime = request.app.state.runtime
+    if not runtime.get_shipment(trigger.shipment_id):
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    effects = dict(scenario["effects"])
+    if trigger.overrides:
+        effects.update(trigger.overrides)
+
+    active_scenario = runtime.engine.apply_scenario(
+        shipment_id=trigger.shipment_id,
+        scenario_id=trigger.scenario_id,
+        duration=scenario["duration"],
+        effects=effects,
+    )
+    await runtime.broadcast_simulation_event(
+        {
+            "timestamp": active_scenario.start_time.isoformat(),
+            "shipment_id": trigger.shipment_id,
+            "scenario_id": trigger.scenario_id,
+            "status": "triggered",
+        }
+    )
     return {
         "status": "triggered",
         "shipment_id": trigger.shipment_id,

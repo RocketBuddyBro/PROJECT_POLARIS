@@ -1,32 +1,30 @@
 """Shipment API routes."""
 
 from typing import List
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Request
 
 from app.models.shipment import Shipment, ShipmentCreate, ShipmentStatus
 
 router = APIRouter()
 
-# In-memory storage for now (will be replaced with database)
-_shipments: dict = {}
-
 
 @router.get("/shipments", response_model=List[Shipment])
-async def list_shipments():
+async def list_shipments(request: Request):
     """List all active shipments."""
-    return list(_shipments.values())
+    return request.app.state.runtime.list_shipments()
 
 
 @router.get("/shipments/{shipment_id}", response_model=Shipment)
-async def get_shipment(shipment_id: str):
+async def get_shipment(shipment_id: str, request: Request):
     """Get shipment details."""
-    if shipment_id not in _shipments:
+    shipment = request.app.state.runtime.get_shipment(shipment_id)
+    if not shipment:
         raise HTTPException(status_code=404, detail="Shipment not found")
-    return _shipments[shipment_id]
+    return shipment
 
 
 @router.post("/shipments", response_model=Shipment)
-async def create_shipment(shipment: ShipmentCreate):
+async def create_shipment(shipment: ShipmentCreate, request: Request):
     """Create a new shipment."""
     shipment_obj = Shipment(
         shipment_id=shipment.shipment_id,
@@ -37,16 +35,21 @@ async def create_shipment(shipment: ShipmentCreate):
         estimated_arrival=shipment.estimated_arrival,
         status=ShipmentStatus.PENDING
     )
-    _shipments[shipment.shipment_id] = shipment_obj
-    return shipment_obj
+    return request.app.state.runtime.create_shipment(shipment_obj)
 
 
 @router.get("/shipments/{shipment_id}/history")
-async def get_shipment_history(shipment_id: str, limit: int = 100):
+async def get_shipment_history(
+    shipment_id: str,
+    request: Request,
+    limit: int = 100,
+):
     """Get historical sensor readings for a shipment."""
-    # Placeholder - will be implemented with database
+    if not request.app.state.runtime.get_shipment(shipment_id):
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    readings = request.app.state.runtime.list_readings(shipment_id, limit)
     return {
         "shipment_id": shipment_id,
-        "readings": [],
-        "message": "History endpoint - implementation pending"
+        "readings": [reading.model_dump(mode="json") for reading in readings],
     }

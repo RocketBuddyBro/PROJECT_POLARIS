@@ -1,0 +1,52 @@
+[
+  {
+    "id": "compressor_failure",
+    "name": "Refrigeration Failure",
+    "description": "Compressor stops working and the cargo begins warming.",
+    "type": "equipment",
+    "duration": 300,
+    "effects": {
+      "compressor_status": "failed"
+    }
+  },
+  {
+    "id": "door_open",
+    "name": "Door Opening",
+    "description": "Door opens and warm ambient air enters the trailer.",
+    "type": "equipment",
+    "duration": 60,
+    "effects": {
+      "door_state": "open"
+    }
+  },
+  {
+    "id": "weather_stress",
+    "name": "Weather Stress",
+    "description": "Extreme route weather raises the ambient temperature.",
+    "type": "weather",
+    "duration": 600,
+    "effects": {
+      "ambient_temp": 40.0
+    }
+  },
+  {
+    "id": "sensor_tamper",
+    "name": "Sensor Tampering",
+    "description": "A device reports a safe temperature while the physics model predicts warming.",
+    "type": "tamper",
+    "duration": 120,
+    "effects": {
+      "tamper": true
+    }
+  },
+  {
+    "id": "signal_loss",
+    "name": "Signal Loss",
+    "description": "The truck enters a highway dead zone.",
+    "type": "connectivity",
+    "duration": 180,
+    "effects": {
+      "signal_loss": true
+    }
+  }
+]
