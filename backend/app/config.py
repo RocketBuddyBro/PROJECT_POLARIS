@@ -1,0 +1,52 @@
+"""Configuration management for POLARIS."""
+
+from pydantic_settings import BaseSettings
+from typing import Optional
+
+
+class Settings(BaseSettings):
+    """Application configuration."""
+    
+    # App
+    app_name: str = "POLARIS"
+    app_version: str = "0.1.0"
+    debug: bool = False
+    api_v1_prefix: str = "/api"
+    
+    # Security
+    secret_key: str = "change-this-in-production"
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+    
+    # HMAC
+    telemetry_signing_key: str = "change-this-telemetry-key"
+    hmac_algorithm: str = "sha256"
+    
+    # Database
+    database_url: str = "sqlite:///./polaris.db"
+    
+    # Simulation
+    simulation_update_interval: float = 2.0  # seconds
+    simulation_tick_rate: float = 0.5  # physics time step (seconds)
+    
+    # External APIs
+    open_meteo_base_url: str = "https://api.open-meteo.com/v1"
+    nasa_power_base_url: str = "https://power.larc.nasa.gov/api/temporal"
+    noaa_swpc_base_url: str = "https://services.swpc.noaa.gov/products"
+    osrm_base_url: str = "https://router.project-osrm.org"
+    tomtom_api_key: Optional[str] = None
+    
+    # Cache TTLs (seconds)
+    weather_cache_ttl: int = 600  # 10 minutes
+    traffic_cache_ttl: int = 120  # 2 minutes
+    satellite_cache_ttl: int = 3600  # 1 hour
+    
+    # Demo mode
+    demo_mode: bool = False
+    
+    class Config:
+        env_file = ".env"
+        case_sensitive = False
+
+
+settings = Settings()

@@ -1,0 +1,1 @@
+"""Core external integrations module."""

@@ -1,0 +1,10 @@
+[project]
+name = "polaris-backend"
+version = "0.1.0"
+description = "POLARIS - Space-Powered Intelligent Cold-Chain Resilience Platform"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
