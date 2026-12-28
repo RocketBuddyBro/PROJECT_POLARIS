@@ -1,0 +1,258 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+import { TrustFirewall } from "./components/TrustFirewall";
+
+vi.mock("react-leaflet", () => ({
+  MapContainer: ({ children }) => <div data-testid="map">{children}</div>,
+  Marker: ({ children }) => <div>{children}</div>,
+  Polyline: () => null,
+  Popup: ({ children }) => <div>{children}</div>,
+  TileLayer: () => null,
+}));
+
+vi.mock("leaflet", () => ({
+  default: {
+    divIcon: vi.fn(() => ({})),
+  },
+}));
+
+class MockWebSocket {
+  static instances = [];
+
+  constructor(url) {
+    this.url = url;
+    this.onopen = null;
+    this.onmessage = null;
+    this.onerror = null;
+    this.onclose = null;
+    MockWebSocket.instances.push(this);
+  }
+
+  close() {
+    this.onclose?.();
+  }
+}
+
+globalThis.WebSocket = MockWebSocket;
+
+const shipment = {
+  shipment_id: "VAC-CHN-BLR-001",
+  origin: { lat: 13.0827, lon: 80.2707, name: "Chennai" },
+  destination: { lat: 12.9716, lon: 77.5946, name: "Bengaluru" },
+  route: [
+    { lat: 13.0827, lon: 80.2707, name: "Chennai" },
+    { lat: 12.9716, lon: 77.5946, name: "Bengaluru" },
+  ],
+  holdover_spec: { min_temp: 2, max_temp: 8, max_excursion_time: 3600 },
+};
+
+function mockJsonResponse(data, status = 200) {
+  return Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(data),
+  });
+}
+
+describe("POLARIS dashboard", () => {
+  beforeEach(() => {
+    MockWebSocket.instances = [];
+    globalThis.fetch = vi.fn((url, options = {}) => {
+      if (url.endsWith("/api/shipments")) return mockJsonResponse([shipment]);
+      if (url.includes("/acknowledge")) return mockJsonResponse({ status: "acknowledged" });
+      if (url.includes("/api/alerts")) return mockJsonResponse([]);
+      if (url.includes("/api/simulation/start")) return mockJsonResponse({ status: "started" });
+      if (url.includes("/api/simulation/stop")) return mockJsonResponse({ status: "stopped" });
+      if (url.includes("/api/simulation/scenario")) return mockJsonResponse({ status: "triggered" });
+      if (url.includes("/api/audit/verify")) {
+        return mockJsonResponse({ valid: true, entries_checked: 12, broken_at: null, reason: null });
+      }
+      throw new Error(`Unexpected request: ${url} ${options.method || "GET"}`);
+    });
+  });
+
+  it("loads shipments and displays live telemetry", async () => {
+    render(<App />);
+
+    expect(await screen.findByDisplayValue("VAC-CHN-BLR-001")).toBeInTheDocument();
+    expect(screen.getByTestId("map")).toBeInTheDocument();
+
+    const socket = MockWebSocket.instances.find((instance) =>
+      instance.url.includes("/ws/shipments/"),
+    );
+    socket.onmessage({
+      data: JSON.stringify({
+        type: "sensor_update",
+        data: {
+          shipment_id: "VAC-CHN-BLR-001",
+          timestamp: new Date().toISOString(),
+          temperature: 5.2,
+          humidity: 64.5,
+          trust_score: 91,
+          sequence_number: 7,
+          location: { lat: 13.0, lon: 80.1 },
+        },
+      }),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("5.2°C")).toBeInTheDocument();
+      expect(screen.getByText(/91 \/ 100/)).toBeInTheDocument();
+    });
+  });
+
+  it("starts a simulation and triggers a scenario", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Cooler failure" }));
+    await waitFor(() => {
+      expect(screen.getByText("compressor failure triggered")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Stop simulation" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Stop simulation" }));
+    await waitFor(() => expect(screen.getByText("Simulation stopped")).toBeInTheDocument());
+  });
+
+  it("verifies and displays the audit chain", async () => {
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    fireEvent.click(screen.getByRole("button", { name: "Verify audit chain" }));
+
+    expect(await screen.findByText("VALID")).toBeInTheDocument();
+    expect(screen.getByText("12 entries checked")).toBeInTheDocument();
+  });
+
+  it("updates live alerts and acknowledges them", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    const socket = MockWebSocket.instances.find((instance) => instance.url.endsWith("/ws/alerts"));
+    socket.onmessage({
+      data: JSON.stringify({
+        type: "new_alert",
+        data: {
+          alert_id: "alert-live-1",
+          shipment_id: "VAC-CHN-BLR-001",
+          type: "spoilage_risk",
+          severity: "high",
+          message: "Temperature exceeded the safe range.",
+          acknowledged: false,
+        },
+      }),
+    });
+
+    expect(await screen.findByText("Temperature exceeded the safe range.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Acknowledge" }));
+    expect(await screen.findByText("ACKNOWLEDGED")).toBeInTheDocument();
+  });
+
+  it("flags a physically impossible reading despite a valid HMAC", () => {
+    const previous = {
+      timestamp: "2026-12-28T10:00:00.000Z",
+      temperature: 4,
+      sequence_number: 1,
+      compressor_status: "working",
+      door_state: "closed",
+    };
+    const current = {
+      timestamp: "2026-12-28T10:01:00.000Z",
+      temperature: 14,
+      sequence_number: 2,
+      compressor_status: "working",
+      door_state: "closed",
+      trust_score: 60,
+      hmac_valid: true,
+    };
+
+    render(<TrustFirewall reading={current} readings={[previous, current]} />);
+
+    expect(screen.getByText("VALID HMAC · PHYSICALLY IMPOSSIBLE READING")).toBeInTheDocument();
+  });
+
+  it("renders Phase 3 risk, trust, recommendations, and environmental payloads", async () => {
+    globalThis.fetch = vi.fn((url) => {
+      if (url.endsWith("/api/shipments")) return mockJsonResponse([shipment]);
+      if (url.includes("/history")) {
+        return mockJsonResponse({
+          readings: [{
+            reading_id: "phase3-reading",
+            shipment_id: shipment.shipment_id,
+            timestamp: new Date().toISOString(),
+            temperature: 4.5,
+            humidity: 65,
+            compressor_status: "working",
+            door_state: "closed",
+            trust_score: 49,
+            sequence_number: 1,
+          }],
+        });
+      }
+      if (url.includes("/api/alerts")) return mockJsonResponse([]);
+      if (url.endsWith("/risk")) {
+        return mockJsonResponse({
+          overall_risk: "high",
+          risk_score: 0.75,
+          contributing_factors: [{
+            id: "trust:1",
+            category: "trust",
+            level: "critical",
+            evidence: { anomalies: [{ description: "Physics contradiction" }] },
+          }],
+          trust: {
+            score: 49,
+            factors: { hmac_valid: true, physics_consistent: false },
+            dimensions: {
+              authenticity: { points: 30, max_points: 30 },
+              integrity: { points: 20, max_points: 40 },
+              plausibility: { points: 0, max_points: 20 },
+              freshness: { points: 10, max_points: 10 },
+            },
+          },
+        });
+      }
+      if (url.endsWith("/recommendations")) {
+        return mockJsonResponse({
+          recommended_action: "Quarantine and inspect the sensor.",
+          cited_evidence: [{ id: "trust:1" }],
+        });
+      }
+      if (url.includes("/api/environmental/route/")) {
+        return mockJsonResponse({
+          weather: {
+            source: "live",
+            is_stale: false,
+            aggregate: { temperature: 34, shortwave_radiation: 720 },
+          },
+          space_weather: {
+            source: "live",
+            is_stale: false,
+            data: { risk_level: "high", reason: "Geomagnetic storm", count: 1 },
+          },
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("risk service")).toBeInTheDocument();
+    expect(screen.getByText("HIGH", { selector: ".risk-badge" })).toBeInTheDocument();
+    expect(screen.getByText("75")).toBeInTheDocument();
+    expect(screen.getByText("Quarantine and inspect the sensor.")).toBeInTheDocument();
+    expect(screen.getByText("Ambient 34°C")).toBeInTheDocument();
+    expect(screen.getByText("720 W/m²")).toBeInTheDocument();
+    expect(screen.getByText("high", { selector: ".environment-metric strong" })).toBeInTheDocument();
+    expect(screen.getByText("VALID HMAC · PHYSICALLY IMPOSSIBLE READING")).toBeInTheDocument();
+    expect(screen.getByText("30 / 30")).toBeInTheDocument();
+  });
+});
