@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { AlertPanel } from "./components/AlertPanel";
 import { AuditCard } from "./components/AuditCard";
 import { ControlBar } from "./components/ControlBar";
@@ -11,57 +11,146 @@ import { TrustFirewall } from "./components/TrustFirewall";
 import { useDashboard } from "./hooks/useDashboard";
 import "./styles.css";
 
+const themes = [
+  ["light", "Light"],
+  ["dark", "Dark"],
+  ["terminal", "Hacker terminal"],
+  ["aurora", "Aurora"],
+];
+
 export default function App() {
   const dashboard = useDashboard();
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = window.localStorage.getItem("polaris-theme");
+    return themes.some(([value]) => value === savedTheme) ? savedTheme : "light";
+  });
+  const shipmentServiceUnavailable = dashboard.error?.startsWith("Unable to load shipments:");
+  const monitoringLabel = dashboard.telemetryStatus === "connected"
+    ? "Live monitoring"
+    : dashboard.telemetryStatus === "connecting" || dashboard.telemetryStatus === "reconnecting"
+      ? "Reconnecting"
+      : "Monitoring offline";
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("polaris-theme", theme);
+  }, [theme]);
 
   return (
-    <main className="control-room">
-      <header className="topbar">
-        <div>
-          <p className="eyebrow">SPACE-CONNECTED COLD-CHAIN INTELLIGENCE</p>
-          <h1>POLARIS <span>CONTROL ROOM</span></h1>
+    <div className="workspace-shell">
+      <aside className="sidebar">
+        <a className="brand-lockup" href="#overview" aria-label="POLARIS operations home">
+          <span className="brand-mark" aria-hidden="true">P</span>
+          <span className="brand-name">POLARIS<small>OPERATIONS</small></span>
+        </a>
+        <nav className="primary-nav" aria-label="Dashboard sections">
+          <span className="nav-caption">WORKSPACE</span>
+          <a className="nav-link nav-link-active" href="#overview" aria-current="page">
+            <span className="nav-icon" aria-hidden="true">01</span>Overview
+          </a>
+          <a className="nav-link" href="#route">
+            <span className="nav-icon" aria-hidden="true">02</span>Route &amp; environment
+          </a>
+          <a className="nav-link" href="#telemetry">
+            <span className="nav-icon" aria-hidden="true">03</span>Telemetry
+          </a>
+          <span className="nav-caption nav-caption-spaced">GOVERNANCE</span>
+          <a className="nav-link" href="#assurance">
+            <span className="nav-icon" aria-hidden="true">04</span>Trust &amp; audit
+          </a>
+        </nav>
+        <div className="sidebar-footer">
+          <span className="sidebar-footer-label">LIVE DATA</span>
+          <strong>{dashboard.error ? "Service unavailable" : dashboard.shipments.length ? "Connected" : "Waiting for data"}</strong>
+          <p>{dashboard.error ? "Reconnect the shipment service to restore live operations." : "Shipment and telemetry updates appear here."}</p>
         </div>
-        <div className="connection-stack" aria-live="polite">
-          <ConnectionIndicator label="Telemetry" status={dashboard.telemetryStatus} />
-          <ConnectionIndicator label="Alerts" status={dashboard.alertsSocketStatus} />
-        </div>
-      </header>
+      </aside>
 
-      {dashboard.error && <div className="notice notice-error" role="alert">{dashboard.error}</div>}
-      {dashboard.notice && <div className="notice" role="status">{dashboard.notice}</div>}
+      <main className="control-room" id="overview">
+        <header className="topbar">
+          <div className="breadcrumb"><span>Workspace</span><b>/</b><strong>Overview</strong></div>
+          <div className="topbar-tools">
+            <label className="theme-control">
+              <span>THEME</span>
+              <select aria-label="Color theme" value={theme} onChange={(event) => setTheme(event.target.value)}>
+                {themes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <div className="connection-stack" aria-live="polite">
+              <ConnectionIndicator label="Telemetry" status={dashboard.telemetryStatus} />
+              <ConnectionIndicator label="Alerts" status={dashboard.alertsSocketStatus} />
+            </div>
+          </div>
+        </header>
 
-      <ControlBar
-        shipments={dashboard.shipments}
-        selectedId={dashboard.selectedId}
-        onSelect={dashboard.setSelectedId}
-        onStart={dashboard.startSimulation}
-        onStop={dashboard.stopSimulation}
-        onScenario={dashboard.triggerScenario}
-        simulationRunning={dashboard.simulationRunning}
-        busy={dashboard.busy}
-      />
+        <section className="page-intro">
+          <div>
+            <p className="eyebrow">COLD-CHAIN MONITORING</p>
+            <h1>Operations overview</h1>
+            <p>Shipment condition, route exposure, and data integrity in one place.</p>
+          </div>
+          <span className={`monitoring-label monitoring-${dashboard.telemetryStatus}`}><i aria-hidden="true" /> {monitoringLabel}</span>
+        </section>
 
-      <EnvironmentalStrip data={dashboard.environmental} />
+          {shipmentServiceUnavailable && (
+            <div className="service-notice" role="alert">
+              <span className="service-notice-mark" aria-hidden="true">!</span>
+              <div>
+                <strong>Shipment service unavailable</strong>
+                <p>Live shipment data and controls will return when the service reconnects.</p>
+              </div>
+              <details><summary>Error details</summary><code>{dashboard.error}</code></details>
+            </div>
+          )}
+          {dashboard.error && !shipmentServiceUnavailable && <div className="notice notice-error" role="alert">{dashboard.error}</div>}
+        {dashboard.notice && <div className="notice" role="status">{dashboard.notice}</div>}
 
-      <section className="primary-grid">
-        <div className="main-column">
+        <ControlBar
+          shipments={dashboard.shipments}
+          selectedId={dashboard.selectedId}
+          onSelect={dashboard.setSelectedId}
+          onStart={dashboard.startSimulation}
+          onStop={dashboard.stopSimulation}
+          onScenario={dashboard.triggerScenario}
+          simulationRunning={dashboard.simulationRunning}
+          busy={dashboard.busy}
+        />
+
+        <EnvironmentalStrip data={dashboard.environmental} />
+
+        <section className="workspace-grid" id="route" aria-label="Shipment route and status">
           <ShipmentMap
             shipment={dashboard.shipment}
             reading={dashboard.reading}
             risk={dashboard.risk}
           />
+          <div className="side-column">
+            <TelemetryOverview
+              reading={dashboard.reading}
+              safeRange={dashboard.shipment?.holdover_spec}
+              holdoverRemaining={dashboard.holdoverRemaining}
+            />
+            <RiskPanel risk={dashboard.risk} recommendations={dashboard.recommendations} />
+          </div>
+        </section>
+
+        <section className="dashboard-section" id="telemetry" aria-labelledby="telemetry-heading">
+          <div className="section-heading">
+            <div><p className="eyebrow">SHIPMENT PERFORMANCE</p><h2 id="telemetry-heading">Telemetry trends</h2></div>
+            <span>Temperature &amp; humidity</span>
+          </div>
           <TelemetryCharts
             readings={dashboard.readings}
             safeRange={dashboard.shipment?.holdover_spec}
           />
-        </div>
-        <div className="side-column">
-          <TelemetryOverview
-            reading={dashboard.reading}
-            safeRange={dashboard.shipment?.holdover_spec}
-            holdoverRemaining={dashboard.holdoverRemaining}
-          />
-          <RiskPanel risk={dashboard.risk} recommendations={dashboard.recommendations} />
+        </section>
+
+        <section className="dashboard-section" id="assurance" aria-labelledby="assurance-heading">
+          <div className="section-heading">
+            <div><p className="eyebrow">VERIFICATION &amp; RESPONSE</p><h2 id="assurance-heading">Operational assurance</h2></div>
+            <span>Trust, events &amp; audit</span>
+          </div>
+          <div className="assurance-grid">
           <TrustFirewall reading={dashboard.reading} readings={dashboard.readings} risk={dashboard.risk} />
           <AlertPanel
             alerts={dashboard.alerts}
@@ -74,9 +163,10 @@ export default function App() {
             busy={dashboard.auditBusy}
             onVerify={dashboard.verifyAudit}
           />
-        </div>
-      </section>
-    </main>
+          </div>
+        </section>
+      </main>
+    </div>
   );
 }
 
