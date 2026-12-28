@@ -1,0 +1,7 @@
+timestamp,front_top_C,front_middle_C,front_bottom_C,middle_top_C,middle_middle_C,middle_bottom_C,rear_top_C,rear_middle_C,rear_bottom_C,shipment_id,sampling_interval_minutes,source_url,retrieved_at
+2019-03-12 12:30:00,23.299999,23.799999,,22.799999,23.6,,24.299999,23.1,23.1,S1,10,https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors,2026-12-28
+2019-03-12 12:40:00,23.4,23.6,,23.1,23.4,,24.200001,23.1,23.1,S1,10,https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors,2026-12-28
+2019-03-12 12:50:00,23.200001,23.4,,23.0,23.200001,,23.700001,23.1,22.9,S1,10,https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors,2026-12-28
+2019-03-12 13:00:00,23.200001,23.299999,,23.0,23.0,,23.5,23.0,22.9,S1,10,https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors,2026-12-28
+2019-03-12 13:10:00,23.200001,23.299999,,23.0,23.0,,23.4,23.1,22.9,S1,10,https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors,2026-12-28
+2019-03-12 13:20:00,23.200001,23.4,,23.0,23.200001,,23.4,23.200001,23.0,S1,10,https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors,2026-12-28
