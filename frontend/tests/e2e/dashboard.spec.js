@@ -65,6 +65,12 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  // Intelligence endpoints are deliberately left unfulfilled to prove the
+  // dashboard degrades gracefully; abort them deterministically so the
+  // fallback assertions hold whether or not a backend happens to be running.
+  await page.route("**/api/shipments/*/risk", (route) => route.abort());
+  await page.route("**/api/shipments/*/recommendations", (route) => route.abort());
+  await page.route("**/api/environmental/**", (route) => route.abort());
   await page.routeWebSocket("**/ws/shipments/**", (socket) => {
     setTimeout(() => socket.send(JSON.stringify({
       type: "sensor_update",
@@ -88,8 +94,8 @@ test.beforeEach(async ({ page }) => {
 test("shows shipments and core controls", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByText("POLARIS Control Room")).toBeVisible();
-  await expect(page.getByRole("combobox")).toHaveValue("VAC-CHN-BLR-001");
+  await expect(page.getByRole("heading", { name: "Operations overview" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Shipment" })).toHaveValue("VAC-CHN-BLR-001");
   await expect(page.getByRole("button", { name: "Start simulation" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Verify audit chain" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cooler failure" })).toBeVisible();

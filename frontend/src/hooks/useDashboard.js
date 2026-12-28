@@ -54,6 +54,11 @@ export function useDashboard() {
   const [alertError, setAlertError] = useState("");
   const [busy, setBusy] = useState(false);
   const [simulationRunning, setSimulationRunning] = useState(false);
+  // True once live WS telemetry has arrived for the selected shipment.
+  // The engine only emits readings while its simulation ticks, so this
+  // keeps Stop available after a reload even when the explicit
+  // start/stop state is unknown (Start stays gated on the action).
+  const [wsTelemetrySeen, setWsTelemetrySeen] = useState(false);
   const [auditBusy, setAuditBusy] = useState(false);
   const [acknowledging, setAcknowledging] = useState("");
   const [holdoverRemaining, setHoldoverRemaining] = useState(null);
@@ -66,6 +71,7 @@ export function useDashboard() {
 
   const acceptReading = useCallback((reading) => {
     if (reading?.shipment_id !== selectedId) return;
+    setWsTelemetrySeen(true);
     setReadings((current) => {
       if (current.some((item) => item.reading_id === reading.reading_id)) return current;
       return sortReadings([...current, reading]);
@@ -115,6 +121,7 @@ export function useDashboard() {
     setAuditStatus(null);
     setAlertError("");
     setSimulationRunning(false);
+    setWsTelemetrySeen(false);
     excursionStartedAt.current = null;
 
     const loadShipmentData = async () => {
@@ -230,15 +237,14 @@ export function useDashboard() {
         }]
   );
 
-  const runSimulationAction = useCallback(async (action, message) => {
+  const runSimulationAction = useCallback(async (action, message, running) => {
     if (!selectedId) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await action();
-      if (message === "Simulation started") setSimulationRunning(true);
-      if (message === "Simulation stopped") setSimulationRunning(false);
+      if (running !== undefined) setSimulationRunning(running);
       setNotice(message);
     } catch (cause) {
       setError(cause.message);
@@ -250,10 +256,12 @@ export function useDashboard() {
   const startSimulation = () => runSimulationAction(
     () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
     "Simulation started",
+    true,
   );
   const stopSimulation = () => runSimulationAction(
     () => requestJson(`/api/simulation/stop?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
     "Simulation stopped",
+    false,
   );
   const triggerScenario = (scenarioId) => runSimulationAction(
     () => requestJson("/api/simulation/scenario", {
@@ -314,6 +322,7 @@ export function useDashboard() {
     alertError,
     busy,
     simulationRunning,
+    telemetryLive: wsTelemetrySeen,
     auditBusy,
     acknowledging,
     holdoverRemaining,

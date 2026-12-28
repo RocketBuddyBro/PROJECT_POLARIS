@@ -113,6 +113,7 @@ export default function App() {
           onStop={dashboard.stopSimulation}
           onScenario={dashboard.triggerScenario}
           simulationRunning={dashboard.simulationRunning}
+          telemetryLive={dashboard.telemetryLive}
           busy={dashboard.busy}
         />
 

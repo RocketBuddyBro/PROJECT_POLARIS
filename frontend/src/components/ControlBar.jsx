@@ -16,6 +16,7 @@ export function ControlBar({
   onStop,
   onScenario,
   simulationRunning,
+  telemetryLive,
   busy,
 }) {
   return (
@@ -40,7 +41,7 @@ export function ControlBar({
         <button className="button button-primary" onClick={onStart} disabled={!selectedId || busy || simulationRunning}>
           Start simulation
         </button>
-        <button className="button button-danger" onClick={onStop} disabled={!selectedId || busy || !simulationRunning}>
+        <button className="button button-danger" onClick={onStop} disabled={!selectedId || busy || (!simulationRunning && !telemetryLive)}>
           Stop simulation
         </button>
       </div>
