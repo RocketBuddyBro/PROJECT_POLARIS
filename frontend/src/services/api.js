@@ -2,6 +2,32 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
 const WS_BASE = import.meta.env.VITE_WS_BASE_URL ||
   `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
 
+// Bearer token for the Phase 4 auth layer. localStorage can throw in
+// restricted environments (private mode, embedded webviews), so every
+// access is guarded and degrades to a signed-out session.
+const TOKEN_STORAGE_KEY = "polaris_auth_token";
+
+export function getStoredToken() {
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function storeToken(token) {
+  try {
+    if (token) window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Best effort: the session simply will not persist.
+  }
+}
+
+export function logout() {
+  storeToken(null);
+}
+
 export function apiUrl(path) {
   return `${API_BASE}${path}`;
 }
@@ -10,8 +36,14 @@ export function websocketUrl(path) {
   return `${WS_BASE}${path}`;
 }
 
-export async function requestJson(path, options) {
-  const response = await fetch(apiUrl(path), options);
+export async function requestJson(path, options = {}) {
+  // Attach the bearer token automatically when a session exists.
+  const token = getStoredToken();
+  const headers = new Headers(options.headers || undefined);
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await fetch(apiUrl(path), { ...options, headers });
   if (!response.ok) {
     const error = new Error(`Request failed (${response.status}): ${path}`);
     error.status = response.status;
@@ -28,6 +60,24 @@ export async function requestJson(path, options) {
     throw error;
   }
   return response.json();
+}
+
+// --- Phase 4 auth helpers ------------------------------------------------
+
+// Exchange demo credentials for an HS256 JWT-compatible token and persist it.
+export async function login(username, password) {
+  const data = await requestJson("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (data?.access_token) storeToken(data.access_token);
+  return data;
+}
+
+// Identify the caller from the stored token (works regardless of AUTH_ENABLED).
+export async function fetchMe() {
+  return requestJson("/api/auth/me");
 }
 
 export function shipmentPath(shipmentId, suffix = "") {

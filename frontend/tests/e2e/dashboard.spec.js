@@ -95,6 +95,30 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  // Auth endpoints (Pass 3): the demo login always succeeds against these
+  // mocks; nothing calls them unless a token is stored, so the default
+  // AUTH_ENABLED=false experience stays login-wall-free.
+  await page.route("**/api/auth/login", (route) =>
+    route.fulfill({
+      json: {
+        access_token: "e2e-token",
+        token_type: "bearer",
+        expires_in: 3600,
+        user: { username: "operator", role: "operator" },
+      },
+    }),
+  );
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        username: "operator",
+        role: "operator",
+        issuer: "polaris-demo",
+        expires_at: null,
+        auth_enabled: true,
+      },
+    }),
+  );
   // Intelligence endpoints are deliberately left unfulfilled to prove the
   // dashboard degrades gracefully; abort them deterministically so the
   // fallback assertions hold whether or not a backend happens to be running.
@@ -129,6 +153,9 @@ test("shows shipments and core controls", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Start simulation" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Verify audit chain" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cooler failure" })).toBeVisible();
+  // AUTH_ENABLED=false default: no login wall, but the sign-in trigger is
+  // available for the RBAC demo.
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(page.getByText(/Queue SYNCED/)).toBeVisible();
   await expect(page.getByText("No alternative routes returned")).toBeVisible();
   await expect(page.locator(".reroute-summary .freshness-live")).toBeVisible();
@@ -147,4 +174,26 @@ test("shows shipments and core controls", async ({ page }) => {
   await page.getByRole("button", { name: "Verify audit chain" }).click();
   await expect(page.getByText("VALID")).toBeVisible();
   await expect(page.getByText("12 entries checked")).toBeVisible();
+});
+
+test("signs in through the auth dialog and shows the role chip", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Username").fill("operator");
+  await dialog.getByLabel("Password").fill("demo-operator");
+  await dialog.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(page.getByText("Signed in as operator (operator).")).toBeVisible();
+  await expect(page.locator(".auth-user")).toHaveText("operator");
+  await expect(page.locator(".auth-role")).toHaveText("operator");
+  expect(
+    await page.evaluate(() => window.localStorage.getItem("polaris_auth_token")),
+  ).toBe("e2e-token");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("Signed out.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });

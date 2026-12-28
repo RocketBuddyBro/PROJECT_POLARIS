@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -82,13 +82,34 @@ const rerouteDefaults = {
 };
 
 // Central fetch mock: sensible Phase 4 defaults (empty queue, live reroute
-// with no alternatives) with per-test overrides keyed by URL substring.
+// with no alternatives, demo login + /me) with per-test overrides keyed by
+// URL substring. Override values are raw JSON (wrapped in a 200 response)
+// or functions returning a custom response (e.g. 401/403 errors).
 function createFetchMock(overrides = {}) {
   return vi.fn((url, options = {}) => {
-    for (const [marker, data] of Object.entries(overrides)) {
-      if (url.includes(marker)) return mockJsonResponse(data);
+    for (const [marker, handler] of Object.entries(overrides)) {
+      if (url.includes(marker)) {
+        return typeof handler === "function" ? handler() : mockJsonResponse(handler);
+      }
     }
     if (url.endsWith("/api/shipments")) return mockJsonResponse([shipment]);
+    if (url.includes("/api/auth/login")) {
+      return mockJsonResponse({
+        access_token: "demo-access-token",
+        token_type: "bearer",
+        expires_in: 3600,
+        user: { username: "operator", role: "operator" },
+      });
+    }
+    if (url.includes("/api/auth/me")) {
+      return mockJsonResponse({
+        username: "operator",
+        role: "operator",
+        issuer: "polaris-demo",
+        expires_at: null,
+        auth_enabled: true,
+      });
+    }
     if (url.includes("/queue-status")) return mockJsonResponse(queueDefaults);
     if (url.includes("/reroute-options")) return mockJsonResponse(rerouteDefaults);
     if (url.includes("/acknowledge")) return mockJsonResponse({ status: "acknowledged" });
@@ -346,5 +367,119 @@ describe("POLARIS dashboard", () => {
 
     expect(await screen.findByText("ALT 1")).toBeInTheDocument();
     expect(screen.getByText("+18.8 km · +19.5 min")).toBeInTheDocument();
+  });
+
+  it("signs in, shows the user chip with role, and persists the token", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Username"), "operator");
+    await user.type(within(dialog).getByLabelText("Password"), "demo-operator");
+    await user.click(within(dialog).getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Signed in as operator (operator).")).toBeInTheDocument();
+    expect(screen.getByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
+    expect(screen.getByText("operator", { selector: ".auth-role" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("polaris_auth_token")).toBe("demo-access-token");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("restores a stored session via /me and sends the bearer token", async () => {
+    window.localStorage.setItem("polaris_auth_token", "demo-access-token");
+    render(<App />);
+
+    expect(await screen.findByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
+    expect(screen.getByText("operator", { selector: ".auth-role" })).toBeInTheDocument();
+
+    const meCall = globalThis.fetch.mock.calls.find(([url]) => url.includes("/api/auth/me"));
+    expect(meCall[1].headers.get("Authorization")).toBe("Bearer demo-access-token");
+  });
+
+  it("clears a stale token when /me answers 401 without breaking the dashboard", async () => {
+    window.localStorage.setItem("polaris_auth_token", "expired-token");
+    globalThis.fetch = createFetchMock({
+      "/api/auth/me": () => mockJsonResponse({ detail: "Valid bearer token required" }, 401),
+    });
+    render(<App />);
+
+    expect(await screen.findByText(/Session expired/)).toBeInTheDocument();
+    expect(window.localStorage.getItem("polaris_auth_token")).toBeNull();
+    // The dashboard keeps working and offers a fresh sign-in.
+    expect(await screen.findByDisplayValue("VAC-CHN-BLR-001")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("surfaces Sign in required and drops the session when a control action 401s", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("polaris_auth_token", "demo-access-token");
+    globalThis.fetch = createFetchMock({
+      "/api/simulation/start": () => mockJsonResponse({ detail: "Authentication required" }, 401),
+    });
+    render(<App />);
+
+    // Session restored from the stored token...
+    expect(await screen.findByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    // ...then the control action is refused with 401.
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    expect(await screen.findByText("Sign in required")).toBeInTheDocument();
+    expect(window.localStorage.getItem("polaris_auth_token")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("keeps the session and explains a 403 role refusal", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("polaris_auth_token", "viewer-token");
+    globalThis.fetch = createFetchMock({
+      "/api/auth/me": {
+        username: "viewer",
+        role: "viewer",
+        issuer: "polaris-demo",
+        expires_at: null,
+        auth_enabled: true,
+      },
+      "/api/simulation/start": () => mockJsonResponse({ detail: "Operator role required" }, 403),
+    });
+    render(<App />);
+
+    expect(await screen.findByText("viewer", { selector: ".auth-user" })).toBeInTheDocument();
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    expect(await screen.findByText("Insufficient role for this action")).toBeInTheDocument();
+    // A role refusal keeps the session; only the action is blocked.
+    expect(screen.getByText("viewer", { selector: ".auth-user" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("polaris_auth_token")).toBe("viewer-token");
+  });
+
+  it("signs out and clears the stored token", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("polaris_auth_token", "demo-access-token");
+    render(<App />);
+
+    expect(await screen.findByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByText("Signed out.")).toBeInTheDocument();
+    expect(window.localStorage.getItem("polaris_auth_token")).toBeNull();
+    expect(screen.queryByText("operator", { selector: ".auth-user" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("runs the full demo flow without any session when auth is disabled", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    expect(await screen.findByText("Simulation started")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cooler failure" }));
+    expect(await screen.findByText("compressor failure triggered")).toBeInTheDocument();
+
+    // No token stored -> the app never touches the auth endpoints.
+    const authCalls = globalThis.fetch.mock.calls.filter(([url]) => url.includes("/api/auth/"));
+    expect(authCalls).toHaveLength(0);
   });
 });

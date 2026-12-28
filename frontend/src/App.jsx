@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AlertPanel } from "./components/AlertPanel";
 import { AuditCard } from "./components/AuditCard";
+import { AuthControl } from "./components/AuthControl";
 import { ControlBar } from "./components/ControlBar";
 import { EnvironmentalStrip } from "./components/EnvironmentalStrip";
 import { RiskPanel } from "./components/RiskPanel";
@@ -70,6 +71,13 @@ export default function App() {
         <header className="topbar">
           <div className="breadcrumb"><span>Workspace</span><b>/</b><strong>Overview</strong></div>
           <div className="topbar-tools">
+            <AuthControl
+              user={dashboard.authUser}
+              busy={dashboard.authBusy}
+              error={dashboard.authError}
+              onLogin={dashboard.login}
+              onLogout={dashboard.logout}
+            />
             <label className="theme-control">
               <span>THEME</span>
               <select aria-label="Color theme" value={theme} onChange={(event) => setTheme(event.target.value)}>

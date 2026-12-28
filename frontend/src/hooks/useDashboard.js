@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { requestJson, shipmentPath, websocketUrl } from "../services/api";
+import {
+  fetchMe,
+  getStoredToken,
+  login as performLogin,
+  logout as clearStoredToken,
+  requestJson,
+  shipmentPath,
+  websocketUrl,
+} from "../services/api";
 import { useReconnectSocket } from "./useReconnectSocket";
 
 const HISTORY_LIMIT = 60;
@@ -64,6 +72,10 @@ export function useDashboard() {
   const [auditBusy, setAuditBusy] = useState(false);
   const [acknowledging, setAcknowledging] = useState("");
   const [holdoverRemaining, setHoldoverRemaining] = useState(null);
+  const [authUser, setAuthUser] = useState(null);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
   const excursionStartedAt = useRef(null);
   const currentReading = readings.at(-1) || null;
   const shipment = useMemo(
@@ -109,6 +121,30 @@ export function useDashboard() {
       .catch((cause) => {
         if (active) setError(`Unable to load shipments: ${cause.message}`);
       });
+    return () => { active = false; };
+  }, []);
+
+  // Restore a stored session on mount. A stale/expired token (401) is
+  // cleared cleanly without breaking the dashboard; network failures keep
+  // the token and simply leave the user signed out.
+  useEffect(() => {
+    let active = true;
+    if (!getStoredToken()) return undefined;
+    (async () => {
+      try {
+        const me = await fetchMe();
+        if (!active) return;
+        setAuthUser({ username: me.username, role: me.role });
+        setAuthEnabled(Boolean(me.auth_enabled));
+      } catch (cause) {
+        if (!active) return;
+        if (cause?.status === 401) {
+          clearStoredToken();
+          setAuthUser(null);
+          setNotice("Session expired — please sign in again.");
+        }
+      }
+    })();
     return () => { active = false; };
   }, []);
 
@@ -267,6 +303,25 @@ export function useDashboard() {
         }]
   );
 
+  // Auth failure mapping for control actions: 401 means the session is
+  // missing/expired (clear it and ask to sign in); 403 means the signed-in
+  // role is too low (keep the session, explain the refusal).
+  const recordAuthFailure = useCallback((cause) => {
+    if (cause?.status === 401) {
+      clearStoredToken();
+      setAuthUser(null);
+      setAuthEnabled(true);
+    } else if (cause?.status === 403) {
+      setAuthEnabled(true);
+    }
+  }, []);
+
+  const authFailureText = useCallback((cause) => {
+    if (cause?.status === 401) return "Sign in required";
+    if (cause?.status === 403) return "Insufficient role for this action";
+    return cause?.message || "Request failed";
+  }, []);
+
   const runSimulationAction = useCallback(async (action, message, running) => {
     if (!selectedId) return;
     setBusy(true);
@@ -277,11 +332,12 @@ export function useDashboard() {
       if (running !== undefined) setSimulationRunning(running);
       setNotice(message);
     } catch (cause) {
-      setError(cause.message);
+      recordAuthFailure(cause);
+      setError(authFailureText(cause));
     } finally {
       setBusy(false);
     }
-  }, [selectedId]);
+  }, [selectedId, recordAuthFailure, authFailureText]);
 
   const startSimulation = () => runSimulationAction(
     () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
@@ -317,11 +373,42 @@ export function useDashboard() {
           : alert,
       ));
     } catch (cause) {
-      setAlertError(cause.message);
+      recordAuthFailure(cause);
+      setAlertError(authFailureText(cause));
     } finally {
       setAcknowledging("");
     }
   };
+
+  const login = useCallback(async (username, password) => {
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const data = await performLogin(username, password);
+      const account = data?.user || {};
+      setAuthUser({
+        username: account.username || username,
+        role: account.role || "",
+      });
+      setNotice(`Signed in as ${account.username || username} (${account.role || "user"}).`);
+      return data;
+    } catch (cause) {
+      setAuthError(
+        cause?.status === 401
+          ? "Invalid username or password."
+          : cause?.message || "Sign-in failed.",
+      );
+      throw cause;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const logout = useCallback(() => {
+    clearStoredToken();
+    setAuthUser(null);
+    setNotice("Signed out.");
+  }, []);
 
   const verifyAudit = async () => {
     setAuditBusy(true);
@@ -365,5 +452,11 @@ export function useDashboard() {
     triggerScenario,
     acknowledgeAlert,
     verifyAudit,
+    authUser,
+    authEnabled,
+    authBusy,
+    authError,
+    login,
+    logout,
   };
 }
