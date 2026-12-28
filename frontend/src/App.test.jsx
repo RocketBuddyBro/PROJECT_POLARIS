@@ -120,6 +120,14 @@ function createFetchMock(overrides = {}) {
     if (url.includes("/api/audit/verify")) {
       return mockJsonResponse({ valid: true, entries_checked: 12, broken_at: null, reason: null });
     }
+    if (url.includes("/api/demo/reset")) {
+      return mockJsonResponse({
+        status: "reset",
+        shipments_seeded: 2,
+        cleared: ["readings", "alerts", "audit_entries", "offline_queue", "shipments"],
+        audit_entry_id: "audit-fresh-1",
+      });
+    }
     throw new Error(`Unexpected request: ${url} ${options.method || "GET"}`);
   });
 }
@@ -481,5 +489,93 @@ describe("POLARIS dashboard", () => {
     // No token stored -> the app never touches the auth endpoints.
     const authCalls = globalThis.fetch.mock.calls.filter(([url]) => url.includes("/api/auth/"));
     expect(authCalls).toHaveLength(0);
+  });
+
+  it("requires a confirmation step before the demo reset and honors cancel", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Reset demo" }));
+    expect(screen.getByText("Reset all demo data?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByText("Reset all demo data?")).not.toBeInTheDocument();
+    const resetCalls = globalThis.fetch.mock.calls
+      .filter(([url]) => url.includes("/api/demo/reset"));
+    expect(resetCalls).toHaveLength(0);
+  });
+
+  it("resets the demo: re-seeds shipments and reports the seeded count", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Reset demo" }));
+    await user.click(screen.getByRole("button", { name: "Confirm reset" }));
+
+    expect(await screen.findByText("Demo reset — 2 shipments seeded")).toBeInTheDocument();
+    // The reset call went out as a POST...
+    const resetCall = globalThis.fetch.mock.calls
+      .find(([url]) => url.includes("/api/demo/reset"));
+    expect(resetCall[1].method).toBe("POST");
+    // ...and the shipment list was reloaded afterwards (initial + reload).
+    const shipmentCalls = globalThis.fetch.mock.calls
+      .filter(([url]) => url.endsWith("/api/shipments"));
+    expect(shipmentCalls.length).toBeGreaterThanOrEqual(2);
+    // Selection survives on the reseeded list.
+    expect(screen.getByDisplayValue("VAC-CHN-BLR-001")).toBeInTheDocument();
+  });
+
+  it("surfaces the backend demo-mode message distinctly from RBAC", async () => {
+    const user = userEvent.setup();
+    globalThis.fetch = createFetchMock({
+      "/api/demo/reset": () => mockJsonResponse(
+        { detail: "Demo reset requires DEMO_MODE=true" },
+        403,
+      ),
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Reset demo" }));
+    await user.click(screen.getByRole("button", { name: "Confirm reset" }));
+
+    expect(await screen.findByText(/Demo reset requires DEMO_MODE=true/)).toBeInTheDocument();
+    expect(screen.queryByText("Insufficient role for this action")).not.toBeInTheDocument();
+  });
+
+  it("maps a non-admin reset refusal to the RBAC notice", async () => {
+    const user = userEvent.setup();
+    globalThis.fetch = createFetchMock({
+      "/api/demo/reset": () => mockJsonResponse(
+        { detail: "This action requires the 'admin' role or higher" },
+        403,
+      ),
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Reset demo" }));
+    await user.click(screen.getByRole("button", { name: "Confirm reset" }));
+
+    expect(await screen.findByText("Insufficient role for this action")).toBeInTheDocument();
+  });
+
+  it("asks to sign in when the reset endpoint answers 401", async () => {
+    const user = userEvent.setup();
+    globalThis.fetch = createFetchMock({
+      "/api/demo/reset": () => mockJsonResponse(
+        { detail: "Valid bearer token required" },
+        401,
+      ),
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Reset demo" }));
+    await user.click(screen.getByRole("button", { name: "Confirm reset" }));
+
+    expect(await screen.findByText("Sign in required")).toBeInTheDocument();
   });
 });

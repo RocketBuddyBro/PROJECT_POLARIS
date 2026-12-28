@@ -5,6 +5,7 @@ import {
   login as performLogin,
   logout as clearStoredToken,
   requestJson,
+  resetDemo as performReset,
   shipmentPath,
   websocketUrl,
 } from "../services/api";
@@ -76,6 +77,10 @@ export function useDashboard() {
   const [authEnabled, setAuthEnabled] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  // Bumped after a demo reset so the per-shipment effects refetch even when
+  // the selected shipment id does not change.
+  const [dataEpoch, setDataEpoch] = useState(0);
   const excursionStartedAt = useRef(null);
   const currentReading = readings.at(-1) || null;
   const shipment = useMemo(
@@ -216,7 +221,7 @@ export function useDashboard() {
       window.clearInterval(alertsTimer);
       window.clearInterval(intelligenceTimer);
     };
-  }, [selectedId]);
+  }, [selectedId, dataEpoch]);
 
   // Offline-queue badge (Phase 4): poll alongside telemetry and clean up
   // on unmount / shipment switch. A transient failure keeps the last
@@ -239,7 +244,7 @@ export function useDashboard() {
       active = false;
       window.clearInterval(timer);
     };
-  }, [selectedId]);
+  }, [selectedId, dataEpoch]);
 
   useEffect(() => {
     const safeRange = shipment?.holdover_spec;
@@ -410,6 +415,49 @@ export function useDashboard() {
     setNotice("Signed out.");
   }, []);
 
+  // Demo reset (Pass 4): destructive server-side reseed. On success the
+  // client wipes stale state (via the epoch-bumped effects), reloads the
+  // reseeded shipment list, and re-selects cleanly. The 403 branch keeps
+  // demo-mode-disabled distinct from an RBAC refusal.
+  const resetDemo = useCallback(async () => {
+    setResetBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await performReset();
+      const seeded = Number(result?.shipments_seeded);
+      setNotice(Number.isFinite(seeded)
+        ? `Demo reset — ${seeded} shipments seeded`
+        : "Demo reset complete");
+      setDataEpoch((current) => current + 1);
+      try {
+        const items = await requestJson("/api/shipments");
+        setShipments(items);
+        setSelectedId(items[0]?.shipment_id || "");
+      } catch {
+        // The reseeded list will be picked up by the next refresh; the
+        // epoch bump already refetches the per-shipment data.
+      }
+    } catch (cause) {
+      const detail = String(cause?.message || "");
+      if (cause?.status === 401) {
+        recordAuthFailure(cause);
+        setError("Sign in required");
+      } else if (cause?.status === 403 && /demo[_\s-]*mode/i.test(detail)) {
+        // Server-side demo mode is off — surface the backend's message
+        // verbatim instead of the RBAC notice.
+        setError(detail);
+      } else if (cause?.status === 403) {
+        recordAuthFailure(cause);
+        setError("Insufficient role for this action");
+      } else {
+        setError(detail || "Demo reset failed");
+      }
+    } finally {
+      setResetBusy(false);
+    }
+  }, [recordAuthFailure]);
+
   const verifyAudit = async () => {
     setAuditBusy(true);
     setError("");
@@ -458,5 +506,7 @@ export function useDashboard() {
     authError,
     login,
     logout,
+    resetBusy,
+    resetDemo,
   };
 }

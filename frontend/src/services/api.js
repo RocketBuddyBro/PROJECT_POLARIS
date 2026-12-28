@@ -80,6 +80,13 @@ export async function fetchMe() {
   return requestJson("/api/auth/me");
 }
 
+// Destructive demo reset (Pass 4). Requires DEMO_MODE=true on the server
+// and the admin role when AUTH_ENABLED=true; 403 covers both cases and the
+// dashboard distinguishes them by the error detail.
+export async function resetDemo() {
+  return requestJson("/api/demo/reset", { method: "POST" });
+}
+
 export function shipmentPath(shipmentId, suffix = "") {
   return `/api/shipments/${encodeURIComponent(shipmentId)}${suffix}`;
 }

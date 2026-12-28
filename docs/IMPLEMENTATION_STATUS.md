@@ -127,6 +127,20 @@ demonstration, but it is not yet a production cloud platform.
 - Trust component breakdown with physical-plausibility warning support
 - Live alerts with acknowledgement and prominent audit-chain VALID/BROKEN state
 - Vitest component coverage and Playwright Chromium browser coverage
+- **Frontend wiring passes 1–4 complete** (UI ↔ live-backend, each pass
+  unit-tested, E2E-mocked, and live-smoked):
+  - Pass 1 — core live loop: FastAPI `detail` error parsing, explicit
+    start/stop running state, Stop gated on live telemetry
+  - Pass 2 — offline-queue badge (`queue-status` polling with signal-loss
+    states) + reroute map: OSRM alternatives as Leaflet polylines
+    (GeoJSON → Leaflet conversion), distance/time deltas, provenance chips
+  - Pass 3 — auth & RBAC: bearer-token storage with `Authorization`
+    injection, `/me` session restore + stale-token cleanup, themed
+    sign-in dialog, role badges, 401/403 notices on control actions;
+    `AUTH_ENABLED=false` stays login-wall-free
+  - Pass 4 — demo reset: confirmed `POST /api/demo/reset` control that
+    wipes client state, reloads reseeded shipments, and re-verifies the
+    fresh audit chain; demo-mode-disabled vs RBAC 403 kept distinct
 
 ### Repository and deployment
 
@@ -179,10 +193,16 @@ Frontend validation:
 ```text
 npm ci                 passed
 npm run build          passed
-npm test               6 passed
-npm run test:e2e       1 passed
+npm test               30 passed
+npx playwright test    3 passed (hermetic API mocks)
 npm audit               0 vulnerabilities
 ```
+
+Frontend live smokes (passes 1–4, real backend on 8001 + Vite): core loop
+with real telemetry, signal-loss queue climb, live OSRM reroute deltas,
+`AUTH_ENABLED=true` RBAC flow (401 → viewer 403 → operator 200 → session
+restore), and `DEMO_MODE=true` reset returning a pristine state with a
+valid fresh audit chain.
 
 ## Remaining Work
 

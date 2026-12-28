@@ -119,6 +119,16 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  await page.route("**/api/demo/reset", (route) =>
+    route.fulfill({
+      json: {
+        status: "reset",
+        shipments_seeded: 2,
+        cleared: ["readings", "alerts", "audit_entries", "offline_queue", "shipments"],
+        audit_entry_id: "audit-e2e-fresh",
+      },
+    }),
+  );
   // Intelligence endpoints are deliberately left unfulfilled to prove the
   // dashboard degrades gracefully; abort them deterministically so the
   // fallback assertions hold whether or not a backend happens to be running.
@@ -196,4 +206,21 @@ test("signs in through the auth dialog and shows the role chip", async ({ page }
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("Signed out.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("resets the demo through the confirmation step", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Shipment" }))
+    .toHaveValue("VAC-CHN-BLR-001");
+
+  // Cancel path: no reset without confirming.
+  await page.getByRole("button", { name: "Reset demo" }).click();
+  await expect(page.getByText("Reset all demo data?")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Reset all demo data?")).not.toBeVisible();
+
+  // Confirm path: reset runs and reports the seeded shipments.
+  await page.getByRole("button", { name: "Reset demo" }).click();
+  await page.getByRole("button", { name: "Confirm reset" }).click();
+  await expect(page.getByText("Demo reset — 2 shipments seeded")).toBeVisible();
 });

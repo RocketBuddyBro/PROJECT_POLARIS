@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 
 const scenarios = [
   ["compressor_failure", "Cooler failure"],
@@ -15,10 +15,21 @@ export function ControlBar({
   onStart,
   onStop,
   onScenario,
+  onReset,
   simulationRunning,
   telemetryLive,
   busy,
+  resetBusy,
 }) {
+  // Two-step confirmation so the destructive reset is never one stray click.
+  const [confirming, setConfirming] = useState(false);
+  const resetDisabled = busy || resetBusy;
+
+  const confirmReset = async () => {
+    setConfirming(false);
+    if (onReset) await onReset();
+  };
+
   return (
     <section className="control-bar panel">
       <label className="shipment-select">
@@ -56,6 +67,35 @@ export function ControlBar({
             {label}
           </button>
         ))}
+        <div className="demo-reset" role="group" aria-label="Demo reset">
+          {confirming ? (
+            <>
+              <span className="reset-confirm-text">Reset all demo data?</span>
+              <button
+                className="button button-danger"
+                onClick={confirmReset}
+                disabled={resetDisabled}
+              >
+                {resetBusy ? "Resetting…" : "Confirm reset"}
+              </button>
+              <button
+                className="button button-subtle"
+                onClick={() => setConfirming(false)}
+                disabled={resetBusy || busy}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              className="button button-subtle"
+              onClick={() => setConfirming(true)}
+              disabled={resetDisabled}
+            >
+              Reset demo
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );

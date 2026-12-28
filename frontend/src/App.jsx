@@ -121,9 +121,11 @@ export default function App() {
           onStart={dashboard.startSimulation}
           onStop={dashboard.stopSimulation}
           onScenario={dashboard.triggerScenario}
+          onReset={dashboard.resetDemo}
           simulationRunning={dashboard.simulationRunning}
           telemetryLive={dashboard.telemetryLive}
           busy={dashboard.busy}
+          resetBusy={dashboard.resetBusy}
         />
 
         <EnvironmentalStrip data={dashboard.environmental} />

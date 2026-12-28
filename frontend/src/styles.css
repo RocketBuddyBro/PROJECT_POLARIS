@@ -1839,3 +1839,19 @@ body {
   gap: 8px;
   margin-top: 4px;
 }
+
+/* Pass 4 (additive): demo reset control, right-aligned within the existing
+   scenario row. Colours come from theme vars; buttons reuse .button classes. */
+.demo-reset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.reset-confirm-text {
+  color: var(--ui-muted);
+  font-size: 0.72rem;
+}
