@@ -25,10 +25,14 @@ from app.db.storage import SQLiteStore
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
     thermal_model = ThermalModel()
+    # Created before the engine so simulation start can resolve road
+    # geometry through the same cached client the reroute endpoints use.
+    routing_client = RoutingClient()
     simulation_engine = SimulationEngine(
         thermal_model=thermal_model,
         update_interval=settings.simulation_update_interval,
-        time_step=settings.simulation_tick_rate
+        time_step=settings.simulation_tick_rate,
+        routing_client=routing_client
     )
     runtime = RuntimeState(
         store=SQLiteStore(settings.database_url),
@@ -43,7 +47,6 @@ async def lifespan(app: FastAPI):
     # startup — all fetches degrade gracefully with provenance metadata).
     weather_client = WeatherClient()
     space_weather_client = SpaceWeatherClient()
-    routing_client = RoutingClient()
     app.state.weather_client = weather_client
     app.state.space_weather_client = space_weather_client
     app.state.routing_client = routing_client

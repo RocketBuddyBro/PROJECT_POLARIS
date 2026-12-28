@@ -154,7 +154,7 @@ demonstration, but it is not yet a production cloud platform.
 The complete backend test suite currently reports:
 
 ```text
-196 passed
+202 passed
 ```
 
 The suite covers:
@@ -181,6 +181,10 @@ The suite covers:
   login/me, AUTH_ENABLED flag semantics (open vs enforced), role hierarchy
 - Phase 4: reroute options with mocked OSRM + graceful fallback, engine
   reroute decision point; demo seeding, gated reset, admin-only reset
+- Route interpolation: piecewise-linear fallback through every waypoint
+  (incl. intermediate checkpoints), cumulative-distance interpolation along
+  OSRM road geometry when available, geometry resolved once per simulation
+  start (no per-tick fetches), offline/fallback-source resilience
 
 Live smoke verification (port 8001, isolated DB): all Phase 4 endpoints
 return correct statuses; signal-loss beat buffers readings (queue depth
@@ -211,13 +215,14 @@ valid fresh audit chain.
 3. Device-side signing keys (today the runtime is the signing relay).
 4. Optional: NASA POWER / NOAA SWPC as always-on runtime enrichment
    (currently fetched on demand via `/api/environmental/route/{id}`).
-5. Optional: wire OSRM routing into the simulation loop's position
-   interpolation (client is available and consumed by reroute-options).
 
 ## Known Constraints
 
-- Route interpolation remains linear; OSRM client available but routing is
-  not yet wired into the simulation loop.
+- Route interpolation follows the OSRM road polyline when the shared cached
+  client resolves real geometry (once per simulation start); when OSRM is
+  unreachable it degrades to piecewise-linear through every route waypoint,
+  including intermediate checkpoints. Progress remains time-based
+  (`elapsed / 36000`), not distance/speed-based.
 - The lumped thermal model's aggressive cooling capacity can project
   freeze excursions for healthy vaccine shipments within minutes; this is a
   parameter artifact owned by the physics workstream, flagged honestly by the

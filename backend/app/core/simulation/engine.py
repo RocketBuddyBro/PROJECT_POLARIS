@@ -8,9 +8,10 @@ disruption scenarios.
 import asyncio
 import uuid
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Callable
+from typing import Dict, List, Optional, Callable, Tuple
 from dataclasses import dataclass, field
 
+from app.core.external.routing import RoutingClient, haversine_km
 from app.core.simulation.thermal import (
     ThermalModel,
     ThermalParameters,
@@ -62,7 +63,8 @@ class SimulationEngine:
         self,
         thermal_model: Optional[ThermalModel] = None,
         update_interval: float = 2.0,
-        time_step: float = 1.0
+        time_step: float = 1.0,
+        routing_client: Optional[RoutingClient] = None
     ):
         """
         Initialize simulation engine.
@@ -71,6 +73,10 @@ class SimulationEngine:
             thermal_model: Thermal physics model. If None, creates default.
             update_interval: Interval between updates (seconds)
             time_step: Physics time step (seconds)
+            routing_client: Shared cached RoutingClient used to resolve road
+                geometry once per simulation start. Optional: without it (or
+                when OSRM is unreachable) the engine interpolates piecewise
+                linearly through every route waypoint.
         """
         self.thermal_model = thermal_model or ThermalModel()
         self.update_interval = update_interval
@@ -88,8 +94,17 @@ class SimulationEngine:
         # Callbacks for telemetry updates
         self._telemetry_callbacks: List[Callable] = []
         
-        # Route data (simplified for now)
+        # Route waypoints per shipment (fallback polyline source)
         self.routes: Dict[str, List[Location]] = {}
+        
+        # Active interpolation polyline per shipment: {"points": [(lat, lon)],
+        # "cumulative": [km], "total_km": float}. Built from route waypoints at
+        # start, upgraded to OSRM road geometry on the first tick.
+        self._polylines: Dict[str, Dict] = {}
+        
+        # Shared cached routing client + per-start resolution guard.
+        self._routing_client = routing_client
+        self._primed_ids: set = set()
     
     def add_telemetry_callback(self, callback: Callable):
         """Register a callback for telemetry updates."""
@@ -115,6 +130,12 @@ class SimulationEngine:
         # Create route from shipment
         route = shipment.route if shipment.route else [shipment.origin, shipment.destination]
         self.routes[shipment.shipment_id] = route
+        # Piecewise-linear polyline through every waypoint; upgraded to road
+        # geometry by prime_route_geometry() on the first tick.
+        self._polylines[shipment.shipment_id] = self._build_polyline(
+            [(point.lat, point.lon) for point in route]
+        )
+        self._primed_ids.discard(shipment.shipment_id)
         
         # Initialize simulation state
         state = SimulationState(
@@ -142,6 +163,8 @@ class SimulationEngine:
             del self.simulations[shipment_id]
         if shipment_id in self.active_scenarios:
             del self.active_scenarios[shipment_id]
+        self._polylines.pop(shipment_id, None)
+        self._primed_ids.discard(shipment_id)
     
     def get_simulation(self, shipment_id: str) -> Optional[SimulationState]:
         """Get simulation state for a shipment."""
@@ -303,22 +326,103 @@ class SimulationEngine:
         # Clamp to 0-100
         return max(0.0, min(100.0, round(humidity, 1)))
     
+    @staticmethod
+    def _build_polyline(points: List[Tuple[float, float]]) -> Dict:
+        """Cumulative-distance index over (lat, lon) points."""
+        cumulative = [0.0]
+        for (lat1, lon1), (lat2, lon2) in zip(points, points[1:]):
+            cumulative.append(
+                cumulative[-1]
+                + haversine_km(
+                    Location(lat=lat1, lon=lon1),
+                    Location(lat=lat2, lon=lon2),
+                )
+            )
+        return {
+            "points": list(points),
+            "cumulative": cumulative,
+            "total_km": cumulative[-1],
+        }
+
+    @staticmethod
+    def _point_along(polyline: Dict, progress: float) -> Tuple[float, float]:
+        """Position at `progress` (0..1) of the polyline's total length."""
+        points = polyline["points"]
+        cumulative = polyline["cumulative"]
+        target = min(max(progress, 0.0), 1.0) * polyline["total_km"]
+        for index in range(len(points) - 1):
+            segment_start = cumulative[index]
+            segment_end = cumulative[index + 1]
+            if target <= segment_end or index == len(points) - 2:
+                span = segment_end - segment_start
+                fraction = 0.0 if span <= 0 else (target - segment_start) / span
+                (lat1, lon1), (lat2, lon2) = points[index], points[index + 1]
+                return (
+                    lat1 + (lat2 - lat1) * fraction,
+                    lon1 + (lon2 - lon1) * fraction,
+                )
+        return points[-1]
+
+    async def prime_route_geometry(self, shipment_id: str) -> None:
+        """Resolve road geometry once per simulation start (idempotent).
+
+        Uses the shared cached ``RoutingClient`` (one call per start; the
+        client's TTL cache protects the network). Any failure — OSRM
+        offline, ``source="fallback"``, malformed coordinates — leaves the
+        piecewise-linear waypoint polyline in place, so the truck always
+        moves.
+        """
+        if self._routing_client is None or shipment_id in self._primed_ids:
+            return
+        self._primed_ids.add(shipment_id)
+
+        route = self.routes.get(shipment_id) or []
+        if len(route) < 2:
+            return
+        origin, destination = route[0], route[-1]
+        try:
+            result = await self._routing_client.calculate_route(origin, destination)
+        except Exception:
+            return
+        if not result or result.get("source") == "fallback":
+            return
+
+        coordinates = (result.get("data") or {}).get("coordinates") or []
+        points: List[Tuple[float, float]] = []
+        for pair in coordinates:
+            if not isinstance(pair, (list, tuple)) or len(pair) < 2:
+                continue
+            try:
+                lon, lat = float(pair[0]), float(pair[1])
+            except (TypeError, ValueError):
+                continue
+            if not points or points[-1] != (lat, lon):
+                points.append((lat, lon))
+        if len(points) >= 2:
+            self._polylines[shipment_id] = self._build_polyline(points)
+
     def _interpolate_location(self, shipment_id: str, progress: float) -> Location:
-        """Interpolate location along route based on progress."""
+        """Interpolate the truck position along the active polyline.
+
+        Prefers OSRM road geometry resolved at simulation start; falls back
+        to piecewise-linear interpolation through every route waypoint
+        (including intermediate checkpoints such as Indore).
+        """
         route = self.routes.get(shipment_id, [])
-        
         if len(route) < 2:
             # Fallback to origin
             return route[0] if route else Location(lat=13.0827, lon=80.2707, name="Unknown")
-        
-        # Simple linear interpolation between origin and destination
-        # In a real implementation, this would follow the actual route
-        origin = route[0]
-        destination = route[-1]
-        
-        lat = origin.lat + (destination.lat - origin.lat) * progress
-        lon = origin.lon + (destination.lon - origin.lon) * progress
-        
+
+        polyline = self._polylines.get(shipment_id)
+        if (
+            not polyline
+            or len(polyline["points"]) < 2
+            or polyline["total_km"] <= 0
+        ):
+            polyline = self._build_polyline([(point.lat, point.lon) for point in route])
+            self._polylines[shipment_id] = polyline
+
+        lat, lon = self._point_along(polyline, progress)
         return Location(lat=round(lat, 4), lon=round(lon, 4), name=None)
     
     def generate_telemetry(self, state: SimulationState, tampered: bool = False) -> SensorReading:
@@ -369,6 +473,11 @@ class SimulationEngine:
         self.running = True
         
         while self.running:
+            # Resolve road geometry once per newly started simulation
+            # (idempotent; no-op once primed or without a routing client).
+            for shipment_id in list(self.simulations.keys()):
+                await self.prime_route_geometry(shipment_id)
+
             for shipment_id, state in list(self.simulations.items()):
                 # Update simulation
                 self._update_simulation(state)
