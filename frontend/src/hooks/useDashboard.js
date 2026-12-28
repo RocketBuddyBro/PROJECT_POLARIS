@@ -6,6 +6,7 @@ import {
   logout as clearStoredToken,
   requestJson,
   resetDemo as performReset,
+  rerouteShipment,
   shipmentPath,
   websocketUrl,
 } from "../services/api";
@@ -70,6 +71,17 @@ export function useDashboard() {
   const [environmental, setEnvironmental] = useState(null);
   const [queueStatus, setQueueStatus] = useState(null);
   const [rerouteOptions, setRerouteOptions] = useState(null);
+  // Plan B (Patch #7): the latest successful diversion response, used to
+  // override the map's drawn route. Cleared on shipment switch, start,
+  // stop, and demo reset.
+  const [diversion, setDiversion] = useState(null);
+  // Emergency Divert / Re-route (Patch #7 extension): corridor depots
+  // sorted nearest → farthest from the truck's live position, and the
+  // latest applied Re-route/Restore response (overrides the drawn route
+  // on the map without the depot-diversion styling).
+  const [nearbyDepots, setNearbyDepots] = useState([]);
+  const [routeOverride, setRouteOverride] = useState(null);
+  const [rerouteBusy, setRerouteBusy] = useState(false);
   const [auditStatus, setAuditStatus] = useState(null);
   const [arrivalNotice, setArrivalNotice] = useState(null);
   const [notice, setNotice] = useState("");
@@ -200,6 +212,10 @@ export function useDashboard() {
     setAlertError("");
     setSimulationRunning(false);
     setWsTelemetrySeen(false);
+    setDiversion(null);
+    setNearbyDepots([]);
+    setRouteOverride(null);
+    setRerouteBusy(false);
     excursionStartedAt.current = null;
 
     const loadShipmentData = async () => {
@@ -210,6 +226,7 @@ export function useDashboard() {
         requestJson(`${shipmentPath(selectedId, "/recommendations")}`),
         requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
         requestJson(shipmentPath(selectedId, "/reroute-options?max_alternatives=2")),
+        requestJson(shipmentPath(selectedId, "/nearby-depots")),
       ]);
       if (!active) return;
       if (results[0].status === "fulfilled") {
@@ -222,6 +239,9 @@ export function useDashboard() {
       setRecommendations(results[3].status === "fulfilled" ? unwrapList(results[3].value) : null);
       setEnvironmental(results[4].status === "fulfilled" ? results[4].value : null);
       setRerouteOptions(results[5].status === "fulfilled" ? results[5].value : null);
+      setNearbyDepots(
+        results[6].status === "fulfilled" ? (results[6].value?.depots || []) : [],
+      );
     };
 
     loadShipmentData();
@@ -237,17 +257,22 @@ export function useDashboard() {
       }
     }, 12000);
     const intelligenceTimer = window.setInterval(async () => {
-      const [riskResult, recommendationResult, environmentalResult, rerouteResult] = await Promise.allSettled([
+      const [riskResult, recommendationResult, environmentalResult, rerouteResult, depotsResult] = await Promise.allSettled([
         requestJson(shipmentPath(selectedId, "/risk")),
         requestJson(shipmentPath(selectedId, "/recommendations")),
         requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
         requestJson(shipmentPath(selectedId, "/reroute-options?max_alternatives=2")),
+        requestJson(shipmentPath(selectedId, "/nearby-depots")),
       ]);
       if (!active) return;
       setRiskService(riskResult.status === "fulfilled" ? riskResult.value : null);
       setRecommendations(recommendationResult.status === "fulfilled" ? unwrapList(recommendationResult.value) : null);
       setEnvironmental(environmentalResult.status === "fulfilled" ? environmentalResult.value : null);
       setRerouteOptions(rerouteResult.status === "fulfilled" ? rerouteResult.value : null);
+      // Depot distances re-sort as the truck moves (Emergency Divert).
+      setNearbyDepots(
+        depotsResult.status === "fulfilled" ? (depotsResult.value?.depots || []) : [],
+      );
     }, 30000);
 
     return () => {
@@ -342,6 +367,33 @@ export function useDashboard() {
         }]
   );
 
+  // Re-route stepper options: the primary road first, then the OSRM
+  // alternatives from reroute-options. route_index matches the
+  // POST /reroute contract (0 = primary, 1..n = alternatives).
+  const routeOptions = useMemo(() => {
+    if (!rerouteOptions?.current_route) return [];
+    const primary = {
+      route_index: 0,
+      label: "Route 1 (Primary)",
+      distance_km: rerouteOptions.current_route.distance_km ?? null,
+      delta_km: 0,
+      coordinates: rerouteOptions.current_route.coordinates,
+    };
+    const alternatives = Array.isArray(rerouteOptions.alternatives)
+      ? rerouteOptions.alternatives
+      : [];
+    return [
+      primary,
+      ...alternatives.map((alt, index) => ({
+        route_index: alt.index ?? index + 1,
+        label: `Alt ${index + 1}`,
+        distance_km: alt.distance_km ?? null,
+        delta_km: alt.distance_delta_km ?? null,
+        coordinates: alt.coordinates,
+      })),
+    ];
+  }, [rerouteOptions]);
+
   // Auth failure mapping for control actions: 401 means the session is
   // missing/expired (clear it and ask to sign in); 403 means the signed-in
   // role is too low (keep the session, explain the refusal).
@@ -381,6 +433,10 @@ export function useDashboard() {
   }, [selectedId, recordAuthFailure, authFailureText]);
 
   const startSimulation = async () => {
+    // A fresh start rebuilds the original route server-side; any stale
+    // diversion override must not survive into the new run.
+    setDiversion(null);
+    setRouteOverride(null);
     const started = await runSimulationAction(
       () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
       "Simulation started",
@@ -409,11 +465,15 @@ export function useDashboard() {
     },
     "Demo journey fast-forwarded to destination",
   );
-  const stopSimulation = () => runSimulationAction(
-    () => requestJson(`/api/simulation/stop?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
-    "Simulation stopped",
-    false,
-  );
+  const stopSimulation = () => {
+    setDiversion(null);
+    setRouteOverride(null);
+    return runSimulationAction(
+      () => requestJson(`/api/simulation/stop?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
+      "Simulation stopped",
+      false,
+    );
+  };
   const triggerScenario = (scenarioId) => runSimulationAction(
     () => requestJson("/api/simulation/scenario", {
       method: "POST",
@@ -422,6 +482,82 @@ export function useDashboard() {
     }),
     `${scenarioId.replaceAll("_", " ")} triggered`,
   );
+
+  // Emergency Divert (Patch #7): reroute the live shipment to a cold
+  // depot. Without a name the backend picks the depot nearest the
+  // truck's live GPS position; the stepper may name a specific facility.
+  const divertToDepot = useCallback(async (depotName) => {
+    if (!selectedId) return;
+    setRerouteBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await rerouteShipment(selectedId, {
+        target_type: "nearest_depot",
+        ...(depotName ? { depot_name: depotName } : {}),
+      });
+      setDiversion(result);
+      setRouteOverride(null);
+      const kilometres = Number(result?.distance_km);
+      setNotice(
+        Number.isFinite(kilometres)
+          ? `Emergency divert — rerouted to ${result?.diverted_to} (${kilometres.toFixed(1)} km)`
+          : `Emergency divert — rerouted to ${result?.diverted_to}`,
+      );
+    } catch (cause) {
+      recordAuthFailure(cause);
+      setError(authFailureText(cause));
+    } finally {
+      setRerouteBusy(false);
+    }
+  }, [selectedId, recordAuthFailure, authFailureText]);
+
+  // Emergency Divert → "Original destination": re-path from the current
+  // GPS position back to the shipment's original destination.
+  const restoreRoute = useCallback(async () => {
+    if (!selectedId) return;
+    setRerouteBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await rerouteShipment(selectedId, {
+        target_type: "restore_original",
+      });
+      setDiversion(null);
+      setRouteOverride(result);
+      setNotice(`Route restored — heading back to ${result?.diverted_to}`);
+    } catch (cause) {
+      recordAuthFailure(cause);
+      setError(authFailureText(cause));
+    } finally {
+      setRerouteBusy(false);
+    }
+  }, [selectedId, recordAuthFailure, authFailureText]);
+
+  // Re-route: move the truck onto a specific road (0 = primary,
+  // 1..n = OSRM alternatives) toward the original destination.
+  const applyRoute = useCallback(async (routeIndex, routeLabel) => {
+    if (!selectedId) return;
+    setRerouteBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await rerouteShipment(selectedId, {
+        target_type: "alternative_route",
+        route_index: routeIndex,
+      });
+      setDiversion(null);
+      setRouteOverride(result);
+      setNotice(
+        `Route applied — ${routeLabel || `Route ${routeIndex}`} toward ${result?.diverted_to}`,
+      );
+    } catch (cause) {
+      recordAuthFailure(cause);
+      setError(authFailureText(cause));
+    } finally {
+      setRerouteBusy(false);
+    }
+  }, [selectedId, recordAuthFailure, authFailureText]);
 
   const acknowledgeAlert = async (alertId) => {
     setAcknowledging(alertId);
@@ -547,6 +683,10 @@ export function useDashboard() {
     environmental,
     queueStatus,
     rerouteOptions,
+    routeOptions,
+    diversion,
+    nearbyDepots,
+    routeOverride,
     auditStatus,
     arrivalNotice,
     dismissArrivalNotice,
@@ -556,6 +696,7 @@ export function useDashboard() {
     busy,
     simulationRunning,
     telemetryLive: wsTelemetrySeen,
+    rerouteBusy,
     auditBusy,
     acknowledging,
     holdoverRemaining,
@@ -565,6 +706,9 @@ export function useDashboard() {
     fastForwardJourney,
     stopSimulation,
     triggerScenario,
+    divertToDepot,
+    restoreRoute,
+    applyRoute,
     acknowledgeAlert,
     verifyAudit,
     authUser,

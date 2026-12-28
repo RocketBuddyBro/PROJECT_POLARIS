@@ -38,6 +38,11 @@ class SimulationState:
     location: Optional[Location] = None
     tamper_active: bool = False
     signal_loss: bool = False
+    # Plan B diversion anchor (Patch #7): set by divert_to() when the
+    # route is spliced onto a new target. Keeps route_progress continuous
+    # across the diversion instead of snapping back to the time-only
+    # interpolation of the original journey.
+    diversion: Optional[dict] = None
 
 
 @dataclass
@@ -291,7 +296,18 @@ class SimulationEngine:
         
         # Update route progress (simplified - linear interpolation)
         # In a real implementation, this would use actual route distance and speed
-        state.route_progress = min(1.0, state.elapsed_time / 36000)  # Assume 10-hour journey
+        if state.diversion is not None:
+            # Plan B diversion: progress continues from the diversion anchor
+            # (the truck keeps its exact position on the spliced polyline and
+            # the remaining journey plays out at the same wall-clock rate).
+            anchor = state.diversion
+            state.route_progress = min(
+                1.0,
+                anchor["progress"]
+                + (state.elapsed_time - anchor["elapsed_time"]) / 36000,
+            )
+        else:
+            state.route_progress = min(1.0, state.elapsed_time / 36000)  # Assume 10-hour journey
         
         # Update location based on route progress
         state.location = self._interpolate_location(state.shipment_id, state.route_progress)
@@ -398,9 +414,20 @@ class SimulationEngine:
         if not result or result.get("source") == "fallback":
             return
 
-        coordinates = (result.get("data") or {}).get("coordinates") or []
+        points = self._points_from_geojson(
+            (result.get("data") or {}).get("coordinates")
+        )
+        if len(points) >= 2:
+            self._polylines[shipment_id] = self._build_polyline(points)
+
+    @staticmethod
+    def _points_from_geojson(coordinates) -> List[Tuple[float, float]]:
+        """Parse GeoJSON ``[lon, lat]`` pairs into ``(lat, lon)`` points.
+
+        Malformed pairs are skipped and consecutive duplicates dropped.
+        """
         points: List[Tuple[float, float]] = []
-        for pair in coordinates:
+        for pair in coordinates or []:
             if not isinstance(pair, (list, tuple)) or len(pair) < 2:
                 continue
             try:
@@ -409,8 +436,176 @@ class SimulationEngine:
                 continue
             if not points or points[-1] != (lat, lon):
                 points.append((lat, lon))
-        if len(points) >= 2:
-            self._polylines[shipment_id] = self._build_polyline(points)
+        return points
+
+    async def divert_to(
+        self,
+        shipment_id: str,
+        target_lat: float,
+        target_lon: float,
+        target_name: Optional[str] = None,
+        route_override: Optional[Dict] = None,
+    ) -> Optional[Dict]:
+        """Splice a diversion leg onto the live polyline (Plan B, Patch #7).
+
+        Resolves road geometry from the truck's current position to the
+        target through the shared cached routing client (straight-line
+        fallback when OSRM is unreachable), replaces the active polyline
+        with *travelled prefix + diversion leg*, and remaps
+        ``route_progress`` so the truck neither jumps nor rewinds: the
+        anchor keeps its exact position and the remaining journey plays
+        out at the same wall-clock rate toward the new target.
+
+        Marks the simulation's geometry as primed so the run loop's
+        per-start OSRM upgrade cannot clobber the diverted polyline.
+
+        Args:
+            shipment_id: Active simulation to divert.
+            target_lat/target_lon: Diversion target coordinates.
+            target_name: Optional display name for the target.
+            route_override: Optional pre-resolved routing result (same
+                shape ``RoutingClient.calculate_route`` returns) used
+                instead of fetching the primary road — e.g. a specific
+                OSRM alternative for ``alternative_route`` reroutes.
+
+        Returns:
+            ``None`` when the simulation is unknown; otherwise a dict with
+            ``from_location``, ``target``, ``coordinates`` (GeoJSON
+            ``[lon, lat]`` of the full diverted polyline), ``distance_km``,
+            ``duration_min`` and ``provenance``.
+        """
+        state = self.simulations.get(shipment_id)
+        if state is None:
+            return None
+
+        # Active polyline (rebuild from waypoints if it went missing).
+        polyline = self._polylines.get(shipment_id)
+        route = self.routes.get(shipment_id) or []
+        if (
+            not polyline
+            or len(polyline["points"]) < 2
+            or polyline["total_km"] <= 0
+        ):
+            polyline = self._build_polyline([(point.lat, point.lon) for point in route])
+            self._polylines[shipment_id] = polyline
+
+        # Truck position on the active polyline: the splice anchor.
+        truck_lat, truck_lon = self._point_along(polyline, state.route_progress)
+        truck_location = Location(lat=truck_lat, lon=truck_lon)
+        target_location = Location(
+            lat=target_lat, lon=target_lon, name=target_name
+        )
+
+        # Diversion-leg geometry: prefer a caller-resolved override (a
+        # specific OSRM alternative), else the primary road via OSRM (the
+        # client also serves straight-line geometry with source="fallback"
+        # offline); synthesize a two-point leg only when nothing comes back.
+        result = route_override
+        if result is None and self._routing_client is not None:
+            try:
+                result = await self._routing_client.calculate_route(
+                    truck_location, target_location
+                )
+            except Exception:
+                result = None
+        data = (result or {}).get("data") or {}
+        leg_points = self._points_from_geojson(data.get("coordinates"))
+        provenance = {
+            "source": (result or {}).get("source") or "fallback",
+            "fetched_at": (result or {}).get("fetched_at"),
+            "is_stale": bool((result or {}).get("is_stale", True)),
+        }
+        if not leg_points:
+            leg_points = [(truck_lat, truck_lon), (target_lat, target_lon)]
+            provenance = {
+                "source": "fallback",
+                "fetched_at": None,
+                "is_stale": True,
+                "error": "No routing geometry; straight-line leg used",
+            }
+
+        # Splice: travelled prefix (up to the enclosing segment) + the
+        # interpolated truck point + the leg, terminating at the target.
+        cumulative = polyline["cumulative"]
+        truck_km = min(max(state.route_progress, 0.0), 1.0) * polyline["total_km"]
+        segment = 0
+        while segment < len(cumulative) - 2 and cumulative[segment + 1] < truck_km:
+            segment += 1
+        merged = polyline["points"][: segment + 1] + [(truck_lat, truck_lon)]
+        for point in leg_points:
+            if merged and merged[-1] == point:
+                continue
+            merged.append(point)
+        if merged[-1] != (target_lat, target_lon):
+            merged.append((target_lat, target_lon))
+
+        new_polyline = self._build_polyline(merged)
+        if new_polyline["total_km"] <= 0:
+            return None
+        self._polylines[shipment_id] = new_polyline
+        # The diverted route now ends at the target; keep the waypoint list
+        # truthful for any later polyline rebuild. A fresh simulation start
+        # replaces it from the shipment record.
+        route.append(target_location)
+        # Geometry is resolved for this start — block prime_route_geometry()
+        # from overwriting the spliced polyline on the next tick.
+        self._primed_ids.add(shipment_id)
+
+        # Distance/duration: prefer the routing result, else geometry,
+        # else a great-circle estimate at the fallback speed.
+        distance_km = None
+        if data.get("distance_m") is not None:
+            try:
+                distance_km = round(float(data["distance_m"]) / 1000.0, 1)
+            except (TypeError, ValueError):
+                distance_km = None
+        if distance_km is None:
+            leg_total = self._build_polyline(leg_points)["total_km"]
+            distance_km = round(
+                leg_total if leg_total > 0
+                else haversine_km(truck_location, target_location),
+                1,
+            )
+        duration_min = None
+        if data.get("duration_s") is not None:
+            try:
+                duration_min = round(float(data["duration_s"]) / 60.0, 1)
+            except (TypeError, ValueError):
+                duration_min = None
+        if duration_min is None:
+            duration_min = round(distance_km, 1)  # ~60 km/h fallback estimate
+
+        # Progress remap: the anchor sits at truck_km along the new
+        # polyline (the prefix geometry is identical), so the truck holds
+        # its position and crawls toward the target from here.
+        state.diversion = {
+            "progress": truck_km / new_polyline["total_km"],
+            "elapsed_time": state.elapsed_time,
+            "target_name": target_name,
+            "target_coords": {"lat": target_lat, "lon": target_lon},
+            "diverted_at": datetime.utcnow().isoformat(),
+        }
+        state.location = Location(
+            lat=round(truck_lat, 4), lon=round(truck_lon, 4), name=None
+        )
+
+        return {
+            "from_location": {
+                "lat": round(truck_lat, 4),
+                "lon": round(truck_lon, 4),
+            },
+            "target": {
+                "lat": target_lat,
+                "lon": target_lon,
+                "name": target_name,
+            },
+            "coordinates": [
+                [lon, lat] for (lat, lon) in new_polyline["points"]
+            ],
+            "distance_km": distance_km,
+            "duration_min": duration_min,
+            "provenance": provenance,
+        }
 
     def _interpolate_location(self, shipment_id: str, progress: float) -> Location:
         """Interpolate the truck position along the active polyline.
