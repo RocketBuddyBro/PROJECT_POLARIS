@@ -67,3 +67,8 @@ test-results/
 dist/
 build/
 *.tsbuildinfo
+
+# Local demo captures (keep on disk, never commit)
+polaris-button-tour.webm
+frontend/tour-artifacts/
+frontend/truck-show/
