@@ -10,11 +10,13 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.api.routes import shipments, simulation, alerts, audit, health
+from app.api.routes import shipments, simulation, alerts, audit, health, intelligence
 from app.api.websocket import manager
 from app.runtime import RuntimeState
 from app.core.simulation.engine import SimulationEngine
 from app.core.simulation.thermal import ThermalModel
+from app.core.external.weather import WeatherClient
+from app.core.external.space_weather import SpaceWeatherClient
 from app.db.storage import SQLiteStore
 
 
@@ -36,6 +38,13 @@ async def lifespan(app: FastAPI):
     simulation_engine.add_telemetry_callback(runtime.handle_telemetry)
     app.state.runtime = runtime
 
+    # External feed clients (created lazily per request path; never block
+    # startup — all fetches degrade gracefully with provenance metadata).
+    weather_client = WeatherClient()
+    space_weather_client = SpaceWeatherClient()
+    app.state.weather_client = weather_client
+    app.state.space_weather_client = space_weather_client
+
     task = asyncio.create_task(simulation_engine.run())
     try:
         yield
@@ -46,6 +55,8 @@ async def lifespan(app: FastAPI):
             await task
         except asyncio.CancelledError:
             pass
+        await weather_client.aclose()
+        await space_weather_client.aclose()
 
 
 # Create FastAPI app
@@ -71,6 +82,7 @@ app.include_router(shipments.router, prefix="/api", tags=["shipments"])
 app.include_router(simulation.router, prefix="/api", tags=["simulation"])
 app.include_router(alerts.router, prefix="/api", tags=["alerts"])
 app.include_router(audit.router, prefix="/api", tags=["audit"])
+app.include_router(intelligence.router, prefix="/api", tags=["intelligence"])
 
 
 # WebSocket endpoints

@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     
     # HMAC
     telemetry_signing_key: str = "change-this-telemetry-key"
+    hmac_secret: str = "change-this-telemetry-key"
     hmac_algorithm: str = "sha256"
     
     # Database
@@ -35,12 +36,20 @@ class Settings(BaseSettings):
     noaa_swpc_base_url: str = "https://services.swpc.noaa.gov/products"
     osrm_base_url: str = "https://router.project-osrm.org"
     tomtom_api_key: Optional[str] = None
-    
+    external_api_timeout: float = 10.0  # seconds, per external HTTP request
+
     # Cache TTLs (seconds)
     weather_cache_ttl: int = 600  # 10 minutes
     traffic_cache_ttl: int = 120  # 2 minutes
     satellite_cache_ttl: int = 3600  # 1 hour
-    
+    routing_cache_ttl: int = 300  # 5 minutes
+    space_weather_cache_ttl: int = 3600  # 1 hour
+
+    # Intelligence & security tuning
+    physics_tolerance: float = 2.5  # °C deviation allowed before physics contradiction
+    replay_gap_threshold: int = 10  # sequence gaps larger than this flag possible packet loss
+    anomaly_window: int = 50  # readings kept for statistical anomaly baselines
+
     # Demo mode
     demo_mode: bool = False
     
