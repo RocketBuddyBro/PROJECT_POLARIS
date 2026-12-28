@@ -45,6 +45,8 @@ export function ControlBar({
   onStart,
   onFastForward,
   onStop,
+  onSpeedChange,
+  journeySpeed = 1,
   onScenario,
   onReset,
   onDivert,
@@ -162,6 +164,21 @@ export function ControlBar({
         <button className="button button-danger" onClick={onStop} disabled={!selectedId || busy || (!simulationRunning && !telemetryLive)}>
           Stop simulation
         </button>
+        <label className="speed-control" title="Adjust demo journey speed along the route">
+          <span className="speed-control-label">
+            DEMO SPEED <strong>{journeySpeed}×</strong>
+          </span>
+          <input
+            type="range"
+            min="1"
+            max="1000"
+            step="1"
+            aria-label="Demo journey speed"
+            value={journeySpeed}
+            onChange={(event) => onSpeedChange && onSpeedChange(Number(event.target.value))}
+            disabled={!selectedId || busy}
+          />
+        </label>
         {/* Emergency Divert (Patch #7 extension): ◀ cycle through the
             corridor depots — dynamically sorted nearest → farthest from
             the truck's live GPS — ending with "Original destination"

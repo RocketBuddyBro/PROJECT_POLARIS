@@ -1,12 +1,63 @@
 import React, { useState } from "react";
 
+const CRACKER_COLORS = [
+  "#ff5f6d",
+  "#ffc371",
+  "#38ef7d",
+  "#4facfe",
+  "#f093fb",
+  "#ffe66d",
+  "#ff8c42",
+  "#00f5d4",
+];
+
+const CRACKER_BURSTS = [
+  { id: "left", className: "cracker-burst cracker-burst-left" },
+  { id: "center", className: "cracker-burst cracker-burst-center" },
+  { id: "right", className: "cracker-burst cracker-burst-right" },
+];
+
+const PARTICLE_COUNT = 16;
+
+function CrackerCelebration({ burstKey }) {
+  return (
+    <div key={burstKey} className="audit-cracker-stage" aria-hidden="true">
+      {CRACKER_BURSTS.map((burst) => (
+        <div key={burst.id} className={burst.className}>
+          {Array.from({ length: PARTICLE_COUNT }, (_, index) => {
+            const angle = (360 / PARTICLE_COUNT) * index;
+            const distance = index % 2 === 0 ? 115 : 82;
+            const color = CRACKER_COLORS[(index + burst.id.length) % CRACKER_COLORS.length];
+            const delay = `${(index % 4) * 0.04}s`;
+            return (
+              <span
+                key={index}
+                className="cracker-particle"
+                style={{
+                  "--cracker-angle": `${angle}deg`,
+                  "--cracker-distance": `${distance}px`,
+                  "--cracker-color": color,
+                  "--cracker-delay": delay,
+                }}
+              />
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function AuditCard({ status, busy, onVerify }) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
   const state = !status ? "UNVERIFIED" : status.valid ? "VALID" : "BROKEN";
   const stateClass = !status ? "audit-unknown" : status.valid ? "audit-valid" : "audit-broken";
+  const isVerified = !busy && status?.valid && !status.unavailable;
 
   const verify = () => {
     setDialogOpen(true);
+    setBurstKey((prev) => prev + 1);
     onVerify();
   };
 
@@ -30,8 +81,9 @@ export function AuditCard({ status, busy, onVerify }) {
       </article>
       {dialogOpen && (
         <div className="status-overlay">
+          {isVerified && <CrackerCelebration burstKey={burstKey} />}
           <section
-            className={`status-modal ${stateClass}`}
+            className={`status-modal ${stateClass}${isVerified ? " audit-modal-verified" : ""}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="audit-dialog-title"
@@ -59,10 +111,13 @@ export function AuditCard({ status, busy, onVerify }) {
                           : `Integrity check failed${status.reason ? `: ${status.reason}` : "."}`
                       }`}
             </div>
-            {!busy && status?.valid && !status.unavailable && (
-              <p className="audit-celebration" role="status">
-                After checking, it is valid! The audit chain is intact.
-              </p>
+            {isVerified && (
+              <div className="audit-celebration" role="status">
+                <p className="audit-verified-banner">The audit has been verified</p>
+                <p className="audit-verified-sub">
+                  After checking, it is valid! The audit chain is intact.
+                </p>
+              </div>
             )}
             <div className="status-modal-actions">
               <button

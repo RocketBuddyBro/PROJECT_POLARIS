@@ -84,6 +84,7 @@ export function useDashboard() {
   const [rerouteBusy, setRerouteBusy] = useState(false);
   const [auditStatus, setAuditStatus] = useState(null);
   const [arrivalNotice, setArrivalNotice] = useState(null);
+  const [journeySpeed, setJourneySpeed] = useState(1);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [alertError, setAlertError] = useState("");
@@ -670,6 +671,18 @@ export function useDashboard() {
 
   const dismissArrivalNotice = useCallback(() => setArrivalNotice(null), []);
 
+  const updateJourneySpeed = useCallback(async (nextSpeed) => {
+    const clamped = Math.max(1, Math.min(1000, Math.round(Number(nextSpeed) || 1)));
+    setJourneySpeed(clamped);
+    try {
+      await requestJson(`/api/simulation/speed?multiplier=${clamped}`, { method: "POST" });
+      setNotice(`Demo journey speed set to ${clamped}×`);
+    } catch (cause) {
+      recordAuthFailure(cause);
+      setError(authFailureText(cause));
+    }
+  }, [recordAuthFailure, authFailureText]);
+
   return {
     shipments,
     selectedId,
@@ -690,6 +703,8 @@ export function useDashboard() {
     auditStatus,
     arrivalNotice,
     dismissArrivalNotice,
+    journeySpeed,
+    updateJourneySpeed,
     notice,
     error,
     alertError,

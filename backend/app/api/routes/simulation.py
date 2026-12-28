@@ -110,6 +110,27 @@ async def fast_forward_simulation(
     }
 
 
+@router.post("/simulation/speed")
+async def set_simulation_speed(
+    multiplier: float,
+    request: Request,
+    _user: dict = Depends(require_role("operator")),
+):
+    """Set the demo journey speed multiplier (1x–1000x)."""
+    if not settings.demo_mode:
+        raise HTTPException(
+            status_code=403,
+            detail="Journey speed control requires DEMO_MODE=true",
+        )
+    clamped = max(1.0, min(1000.0, float(multiplier)))
+    request.app.state.runtime.engine.speed_multiplier = clamped
+    return {
+        "status": "updated",
+        "speed_multiplier": clamped,
+        "message": f"Journey speed set to {int(round(clamped))}x",
+    }
+
+
 @router.post("/simulation/scenario")
 async def trigger_scenario(
     trigger: ScenarioTrigger,

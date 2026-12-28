@@ -1903,11 +1903,124 @@ body {
 }
 
 .audit-celebration {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
+  padding: 12px 14px;
   color: var(--ui-success-text);
-  font-size: 0.84rem;
-  font-weight: 750;
+  background: var(--ui-success-bg);
+  border: 1px solid var(--ui-success-border);
+  border-radius: 8px;
   text-align: center;
+}
+
+.audit-verified-banner {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.audit-verified-sub {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.audit-modal-verified {
+  position: relative;
+  z-index: 2;
+  animation: audit-modal-pop 0.35s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+.audit-cracker-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cracker-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.cracker-burst-left {
+  top: 28%;
+  left: 22%;
+}
+
+.cracker-burst-center {
+  top: 18%;
+  left: 50%;
+}
+
+.cracker-burst-right {
+  top: 28%;
+  left: 78%;
+}
+
+.cracker-particle {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--cracker-color);
+  box-shadow: 0 0 10px var(--cracker-color);
+  opacity: 0;
+  transform: rotate(var(--cracker-angle)) translateY(0) scale(0.4);
+  animation: cracker-shoot 1.15s cubic-bezier(0.16, 0.84, 0.32, 1) var(--cracker-delay) both;
+}
+
+.cracker-burst-center .cracker-particle {
+  animation-delay: calc(var(--cracker-delay) + 0.14s);
+}
+
+.cracker-burst-right .cracker-particle {
+  animation-delay: calc(var(--cracker-delay) + 0.28s);
+}
+
+@keyframes cracker-shoot {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--cracker-angle)) translateY(0) scale(0.35);
+  }
+  18% {
+    opacity: 1;
+    transform: rotate(var(--cracker-angle)) translateY(calc(var(--cracker-distance) * -0.45)) scale(1.15);
+  }
+  65% {
+    opacity: 1;
+    transform: rotate(var(--cracker-angle)) translateY(calc(var(--cracker-distance) * -1)) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--cracker-angle)) translateY(calc(var(--cracker-distance) * -1.18)) scale(0.25);
+  }
+}
+
+@keyframes audit-modal-pop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audit-cracker-stage {
+    display: none;
+  }
+
+  .audit-modal-verified {
+    animation: none;
+  }
 }
 
 .status-modal-actions {
@@ -1942,6 +2055,73 @@ body {
 
 .arrival-modal .status-modal-copy strong {
   color: var(--ui-heading);
+}
+
+.arrival-mark-burst {
+  box-shadow: 0 0 0 0 rgba(56, 239, 125, 0.5);
+  animation: arrival-pulse 1.4s ease-out infinite;
+}
+
+.arrival-banner {
+  margin: 10px 0 4px;
+  padding: 8px 12px;
+  color: var(--ui-success-text);
+  background: var(--ui-success-bg);
+  border: 1px solid var(--ui-success-border);
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.speed-control {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+  padding: 5px 10px;
+  background: var(--ui-surface-alt);
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+}
+
+.speed-control-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ui-muted);
+  font: 700 0.62rem ui-monospace, "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.06em;
+}
+
+.speed-control-label strong {
+  color: var(--ui-heading);
+  font-size: 0.7rem;
+}
+
+.speed-control input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent, #22c55e);
+  cursor: pointer;
+}
+
+@keyframes arrival-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(56, 239, 125, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 18px rgba(56, 239, 125, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 239, 125, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrival-mark-burst {
+    animation: none;
+  }
 }
 
 /* Pass 4 (additive): demo reset control, right-aligned within the existing
