@@ -24,6 +24,7 @@ from app.api.websocket import manager
 from app.config import settings
 from app.core.simulation.engine import SimulationEngine
 from app.core.intelligence.engine import POLARISIntelligenceEngine, ShipmentRiskAssessment
+from app.core.notifications.webhook import WebhookNotifier
 from app.core.security.physics_validator import PhysicsValidator
 from app.core.security.replay import ReplayDetector
 from app.core.security.signing import TelemetrySigner
@@ -54,6 +55,7 @@ class RuntimeState:
         replay_detector: Optional[ReplayDetector] = None,
         physics_validator: Optional[PhysicsValidator] = None,
         trust_scorer: Optional[TrustScorer] = None,
+        webhook_notifier: Optional[WebhookNotifier] = None,
     ):
         self.store = store
         self.engine = engine
@@ -78,6 +80,7 @@ class RuntimeState:
             )
         )
         self.trust_scorer = trust_scorer or TrustScorer()
+        self.webhook_notifier = webhook_notifier or WebhookNotifier()
 
         # Latest intelligence assessment per shipment (for REST endpoints).
         self._latest_assessments: dict[str, ShipmentRiskAssessment] = {}
@@ -422,6 +425,7 @@ class RuntimeState:
             self.store.save_alert(alert.model_dump(mode="json"))
             self._active_alert_keys.add((alert.shipment_id, alert.type))
             await manager.broadcast_alert(alert.model_dump(mode="json"))
+            await self.webhook_notifier.notify(alert)
             self.append_audit_entry(
                 event_type="alert_created",
                 shipment_id=alert.shipment_id,

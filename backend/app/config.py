@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     replay_gap_threshold: int = 10  # sequence gaps larger than this flag possible packet loss
     anomaly_window: int = 50  # readings kept for statistical anomaly baselines
 
+    # Outbound alert webhooks (optional — never crash if unconfigured/unreachable)
+    discord_webhook_url: Optional[str] = None
+    telegram_bot_token: Optional[str] = None
+    telegram_chat_id: Optional[str] = None
+    webhook_cooldown_seconds: int = 60
+    webhook_timeout_seconds: float = 5.0
+
     # Demo mode
     demo_mode: bool = False
     

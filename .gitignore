@@ -44,9 +44,10 @@ htmlcov/
 *.sqlite
 *.sqlite3
 
-# Environment variables
+# Environment variables (keep .env.example templates committed; NEVER commit real keys)
 .env
-.env.local
+.env.*
+!.env.example
 
 # Logs
 *.log

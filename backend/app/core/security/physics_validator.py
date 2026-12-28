@@ -16,6 +16,7 @@ This is the layer that catches *validly signed but physically false*
 telemetry: HMAC proves origin, physics proves plausibility.
 """
 
+import math
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -36,6 +37,19 @@ class PhysicsValidationResult:
 _HUMIDITY_DOOR_OPEN_DROP = 5.0  # %RH drop while door open is contradictory
 _SATURATED_HUMIDITY_CLOSED = 90.0  # %RH with door closed is suspicious
 _HUMIDITY_SPIKE_CLOSED = 15.0  # %RH jump while door closed is suspicious
+_CLOSED_COOLING_TEMP_RISE = 1.5  # °C rise with closed door + working compressor
+_CLOSED_COOLING_MIN_DT = 4.0  # seconds between samples for cooling-state check
+_MAX_TRUCK_SPEED_KMH = 180.0  # plausible upper bound for road reefer GPS jumps
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance between two lat/lon points in kilometres."""
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(min(1.0, math.sqrt(a)))
 
 
 class PhysicsValidator:
@@ -69,6 +83,8 @@ class PhysicsValidator:
         if previous is not None:
             checks.append(self._humidity_check(reading, previous, contradictions))
             checks.append(self._door_consistency_check(reading, previous, contradictions))
+            checks.append(self._compressor_thermal_check(reading, previous, contradictions))
+            checks.append(self._gps_movement_check(reading, previous, contradictions))
         else:
             checks.append(self._absolute_humidity_check(reading, contradictions))
 
@@ -174,6 +190,86 @@ class PhysicsValidator:
                 )
                 contradictions.append(f"Door consistency contradiction: {detail}")
         return {"name": "door_consistency", "passed": passed, "detail": detail}
+
+    def _compressor_thermal_check(
+        self,
+        reading: SensorReading,
+        previous: SensorReading,
+        contradictions: List[str],
+    ) -> Dict[str, object]:
+        """Cross-check door + compressor + temperature together.
+
+        A closed container reporting a healthy working compressor should
+        not experience a steep upward temperature jump over a short span.
+        Catches plausible-looking spoofed states without relying on an
+        exact lumped-parameter thermal model.
+        """
+        door_closed = (
+            reading.door_state.value == "closed"
+            and previous.door_state.value == "closed"
+        )
+        compressor_working = (
+            reading.compressor_status.value == "working"
+            and previous.compressor_status.value == "working"
+        )
+        dt = max(0.0, (reading.timestamp - previous.timestamp).total_seconds())
+        temp_rise = reading.temperature - previous.temperature
+
+        passed = True
+        detail = "Compressor, door, and temperature trend agree."
+        if (
+            door_closed
+            and compressor_working
+            and dt >= _CLOSED_COOLING_MIN_DT
+            and temp_rise >= _CLOSED_COOLING_TEMP_RISE
+        ):
+            passed = False
+            detail = (
+                f"Door closed and compressor reports working, yet temperature rose "
+                f"{temp_rise:.1f}°C in {dt:.0f}s."
+            )
+            contradictions.append(f"Cross-sensor contradiction: {detail}")
+
+        return {
+            "name": "compressor_thermal_consistency",
+            "passed": passed,
+            "detail": detail,
+            "temp_delta_c": round(temp_rise, 2),
+        }
+
+    def _gps_movement_check(
+        self,
+        reading: SensorReading,
+        previous: SensorReading,
+        contradictions: List[str],
+    ) -> Dict[str, object]:
+        """Cross-check consecutive GPS fixes for impossible teleportation."""
+        loc_now = getattr(reading, "location", None)
+        loc_prev = getattr(previous, "location", None)
+        if loc_now is None or loc_prev is None:
+            return {"name": "gps_movement", "passed": True, "detail": "GPS unavailable; skipped."}
+
+        dt = (reading.timestamp - previous.timestamp).total_seconds()
+        if dt < 1.0:
+            return {"name": "gps_movement", "passed": True, "detail": "Interval too short; skipped."}
+
+        distance_km = _haversine_km(loc_prev.lat, loc_prev.lon, loc_now.lat, loc_now.lon)
+        speed_kmh = distance_km / (dt / 3600.0)
+        passed = speed_kmh <= _MAX_TRUCK_SPEED_KMH
+        detail = f"Implied speed {speed_kmh:.1f} km/h within road-vehicle bounds."
+        if not passed:
+            detail = (
+                f"GPS jump of {distance_km:.2f} km in {dt:.0f}s implies "
+                f"{speed_kmh:.0f} km/h (exceeds {_MAX_TRUCK_SPEED_KMH:.0f} km/h limit)."
+            )
+            contradictions.append(f"GPS consistency contradiction: {detail}")
+
+        return {
+            "name": "gps_movement",
+            "passed": passed,
+            "detail": detail,
+            "implied_speed_kmh": round(speed_kmh, 1),
+        }
 
     def _absolute_humidity_check(
         self,
