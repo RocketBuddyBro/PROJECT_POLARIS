@@ -3,18 +3,60 @@
     "min_temp": 2.0,
     "max_temp": 8.0,
     "max_excursion_time": 3600,
-    "freeze_threshold": 2.0
+    "freeze_threshold": 0.0,
+    "description": "General refrigerated vaccine profile. Some vaccines have different storage requirements.",
+    "reference": "WHO Immunization in Practice",
+    "source_urls": [
+      "https://iris.who.int/bitstream/handle/10665/193412/9789241549097_eng.pdf"
+    ],
+    "data_notes": "The 0°C threshold is a conservative freeze-risk alert, not a universal damage threshold. Excursion time is a prototype simulation assumption. Actual tolerance depends on the vaccine."
+  },
+  "biologics": {
+    "min_temp": 2.0,
+    "max_temp": 8.0,
+    "max_excursion_time": 1800,
+    "freeze_threshold": 0.0,
+    "description": "Representative refrigerated biologic profile; actual requirements vary by product.",
+    "reference": "Product-specific manufacturer storage instructions",
+    "source_urls": [
+      "https://www.who.int/publications"
+    ],
+    "data_notes": "Temperature band is a prototype assumption, not a universal biologics standard. Excursion time is a simulation assumption. Check the individual product label."
+  },
+  "dairy": {
+    "min_temp": 2.0,
+    "max_temp": 4.0,
+    "max_excursion_time": 7200,
+    "freeze_threshold": 0.0,
+    "description": "Representative refrigerated animal-origin dairy profile.",
+    "reference": "FSSAI food hygiene and storage requirements",
+    "source_urls": [
+      "https://fssai.gov.in/upload/advisories/2024/07/669a5e5daca83direction%20merged.pdf"
+    ],
+    "data_notes": "FSSAI specifies refrigerated animal-origin food at 4°C or below. The minimum and excursion budget are prototype assumptions."
   },
   "produce": {
     "min_temp": 4.0,
     "max_temp": 12.0,
     "max_excursion_time": 7200,
-    "freeze_threshold": 0.0
+    "freeze_threshold": 0.0,
+    "description": "Representative fresh-produce profile; individual commodities require different storage conditions.",
+    "reference": "USDA Agriculture Handbook 66",
+    "source_urls": [
+      "https://www.ars.usda.gov/ARSUserFiles/oc/np/CommercialStorage/CommercialStorage.pdf"
+    ],
+    "data_notes": "Temperature band and freeze alert are prototype assumptions, not universal produce limits. Commodity-specific verification is required."
   },
   "frozen": {
     "min_temp": -25.0,
-    "max_temp": -15.0,
+    "max_temp": -18.0,
     "max_excursion_time": 1800,
-    "freeze_threshold": -25.0
+    "freeze_threshold": null,
+    "description": "Representative frozen-food storage profile.",
+    "reference": "FSSAI food hygiene and storage requirements",
+    "source_urls": [
+      "https://fssai.gov.in/upload/advisories/2024/07/669a5e5daca83direction%20merged.pdf"
+    ],
+    "data_notes": "FSSAI specifies frozen food at -18°C or below. The lower bound and excursion budget are prototype simulation assumptions."
   }
 }

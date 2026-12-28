@@ -1,0 +1,62 @@
+
+{
+  "metadata": {
+    "dataset": "Cold storage facilities along Chennai-Bengaluru corridor",
+    "retrieved_at": "2026-12-28",
+    "notes": "Facility details are based on published business information. Coordinates are null where exact facility-level locations could not be verified. Facility area is not equivalent to storage capacity."
+  },
+  "facilities": [
+    {
+      "name": "SBP Cold Storage",
+      "city": "Chennai",
+      "district": "Tiruvallur",
+      "address": "63/3, Cauvery Nagar, Velappanchavadi, Chennai, Tamil Nadu, India",
+      "latitude": null,
+      "longitude": null,
+      "coordinate_status": "unverified",
+      "type": "Chilled and frozen storage",
+      "capacity": null,
+      "capacity_unit": null,
+      "source": "https://adzp.sbpcoldstorage.com/"
+    },
+    {
+      "name": "Snowman Logistics",
+      "city": "Sriperumbudur",
+      "district": "Kanchipuram",
+      "address": "Mevalurkuppam, Sriperumbudur, Tamil Nadu, India",
+      "latitude": null,
+      "longitude": null,
+      "coordinate_status": "unverified",
+      "type": "Temperature-controlled logistics and cold storage",
+      "capacity": null,
+      "capacity_unit": null,
+      "source": "https://snowman.in/contact"
+    },
+    {
+      "name": "Dazzle Cold Chain",
+      "city": "Chennai",
+      "district": "Chennai",
+      "address": "Ambattur Industrial Estate, Chennai, Tamil Nadu, India",
+      "latitude": null,
+      "longitude": null,
+      "coordinate_status": "unverified",
+      "type": "Cold-chain storage",
+      "capacity": null,
+      "capacity_unit": null,
+      "source": "https://dazzlecoldchain.com/contact-us/"
+    },
+    {
+      "name": "Maersk Chennai MCF 1",
+      "city": "Elavembedu",
+      "district": "Tiruvallur",
+      "address": "Elavembedu, Ponneri Taluk, Tiruvallur, Tamil Nadu, India",
+      "latitude": null,
+      "longitude": null,
+      "coordinate_status": "unverified",
+      "type": "Logistics facility; cold-storage capability requires facility-specific confirmation",
+      "capacity": null,
+      "capacity_unit": null,
+      "source": "https://www.maersk.com/supply-chain-logistics/cold-chain-logistics/cold-storage/chennai-1"
+    }
+  ]
+}
