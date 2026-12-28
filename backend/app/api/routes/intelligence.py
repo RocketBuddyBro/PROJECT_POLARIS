@@ -312,7 +312,14 @@ async def reroute_shipment(
             alt_result = await routing_client.get_alternative_routes(
                 Location(lat=anchor.lat, lon=anchor.lon),
                 Location(lat=target_lat, lon=target_lon, name=target_name),
-                max_alternatives=route_index,
+                # Request at least the same alternatives page size the
+                # reroute-options endpoint serves (2): while the truck is
+                # still near the origin the cache key then matches
+                # reroute-options exactly, so previewing Alt k and
+                # applying it splice the very same cached road. The
+                # corridor via list is identical either way, so Alt k
+                # stays the same highway even as the GPS anchor drifts.
+                max_alternatives=max(route_index, 2),
             )
             alternatives = (alt_result.get("data") or {}).get("alternatives") or []
             if len(alternatives) < route_index:
