@@ -123,9 +123,12 @@ demonstration, but it is not yet a production cloud platform.
 - Live WebSocket telemetry with reconnect indicators and alert polling/streaming
 - Rolling temperature chart with cargo safe-range band and humidity chart
 - Simulation start/stop, scenario controls, compressor/door state, and holdover countdown
+- Demo-only fast-forward control for rehearsing destination arrival
+- Delivery confirmation dialog on destination GPS telemetry
 - Risk/recommendation and environmental panels with explicit optional-service fallbacks
 - Trust component breakdown with physical-plausibility warning support
 - Live alerts with acknowledgement and prominent audit-chain VALID/BROKEN state
+- Audit-integrity verification dialog with explicit valid/failed result
 - Vitest component coverage and Playwright Chromium browser coverage
 - **Frontend wiring passes 1–4 complete** (UI ↔ live-backend, each pass
   unit-tested, E2E-mocked, and live-smoked):
@@ -154,7 +157,7 @@ demonstration, but it is not yet a production cloud platform.
 The complete backend test suite currently reports:
 
 ```text
-202 passed
+204 passed
 ```
 
 The suite covers:
@@ -197,8 +200,8 @@ Frontend validation:
 ```text
 npm ci                 passed
 npm run build          passed
-npm test               30 passed
-npx playwright test    3 passed (hermetic API mocks)
+npm test               31 passed
+npx playwright test    4 passed (hermetic API mocks)
 npm audit               0 vulnerabilities
 ```
 

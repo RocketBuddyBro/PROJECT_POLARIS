@@ -114,15 +114,42 @@ export default function App() {
           {dashboard.error && !shipmentServiceUnavailable && <div className="notice notice-error" role="alert">{dashboard.error}</div>}
         {dashboard.notice && <div className="notice" role="status">{dashboard.notice}</div>}
 
+          {dashboard.arrivalNotice?.shipmentId === dashboard.selectedId && (
+            <div className="status-overlay">
+              <section
+                className="status-modal arrival-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="arrival-dialog-title"
+              >
+                <p className="eyebrow">DELIVERY CONFIRMATION</p>
+                <div className="arrival-mark" aria-hidden="true">✓</div>
+                <h2 id="arrival-dialog-title">Destination reached</h2>
+                <p className="status-modal-copy">
+                  Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong> has
+                  successfully reached {dashboard.arrivalNotice.destination}.
+                </p>
+                <button
+                  className="button button-primary"
+                  onClick={dashboard.dismissArrivalNotice}
+                >
+                  Continue monitoring
+                </button>
+              </section>
+            </div>
+          )}
+
         <ControlBar
           shipments={dashboard.shipments}
           selectedId={dashboard.selectedId}
           onSelect={dashboard.setSelectedId}
           onStart={dashboard.startSimulation}
+          onFastForward={dashboard.fastForwardJourney}
           onStop={dashboard.stopSimulation}
           onScenario={dashboard.triggerScenario}
           onReset={dashboard.resetDemo}
           simulationRunning={dashboard.simulationRunning}
+          journeyComplete={dashboard.telemetryLive && dashboard.reading?.route_progress >= 1}
           telemetryLive={dashboard.telemetryLive}
           busy={dashboard.busy}
           resetBusy={dashboard.resetBusy}

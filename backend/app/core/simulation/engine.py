@@ -169,6 +169,17 @@ class SimulationEngine:
     def get_simulation(self, shipment_id: str) -> Optional[SimulationState]:
         """Get simulation state for a shipment."""
         return self.simulations.get(shipment_id)
+
+    def fast_forward_simulation(self, shipment_id: str) -> Optional[SimulationState]:
+        """Move an active demo simulation to its route destination."""
+        state = self.simulations.get(shipment_id)
+        if state is None:
+            return None
+
+        state.elapsed_time = max(state.elapsed_time, 36000)
+        state.route_progress = 1.0
+        state.location = self._interpolate_location(shipment_id, state.route_progress)
+        return state
     
     def list_simulations(self) -> List[str]:
         """List all active simulation IDs."""
@@ -464,6 +475,7 @@ class SimulationEngine:
             location=state.location or Location(lat=0, lon=0),
             sequence_number=state.sequence_number,
             trust_score=20 if tampered or state.tamper_active else 100,
+            route_progress=state.route_progress,
         )
         
         return reading

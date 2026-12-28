@@ -197,14 +197,66 @@ describe("POLARIS dashboard", () => {
     await waitFor(() => expect(screen.getByText("Simulation stopped")).toBeInTheDocument());
   });
 
-  it("verifies and displays the audit chain", async () => {
+  it("opens an audit integrity popup and displays the verification result", async () => {
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
 
     fireEvent.click(screen.getByRole("button", { name: "Verify audit chain" }));
 
-    expect(await screen.findByText("VALID")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Audit integrity" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Audit integrity" });
+    expect(within(dialog).getByText("VALID")).toBeInTheDocument();
     expect(screen.getByText("12 entries checked")).toBeInTheDocument();
+    expect(within(dialog).getByText(/After checking, it is valid!/)).toBeInTheDocument();
+  });
+
+  it("confirms successful delivery when telemetry reaches the shipment destination", async () => {
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    const socket = MockWebSocket.instances.find((instance) =>
+      instance.url.includes("/ws/shipments/"),
+    );
+    socket.onmessage({
+      data: JSON.stringify({
+        type: "sensor_update",
+        data: {
+          shipment_id: shipment.shipment_id,
+          timestamp: new Date().toISOString(),
+          temperature: 5.2,
+          humidity: 64.5,
+          trust_score: 91,
+          sequence_number: 8,
+          route_progress: 1,
+          location: shipment.destination,
+        },
+      }),
+    });
+
+    const dialog = await screen.findByRole("dialog", { name: "Destination reached" });
+    expect(within(dialog).getByText(/successfully reached Bengaluru/)).toBeInTheDocument();
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Continue monitoring" }));
+    expect(screen.queryByRole("dialog", { name: "Destination reached" })).not.toBeInTheDocument();
+  });
+
+  it("does not announce an arrival from old saved telemetry alone", async () => {
+    globalThis.fetch = createFetchMock({
+      "/history": {
+        readings: [{
+          reading_id: "old-arrival-reading",
+          shipment_id: shipment.shipment_id,
+          timestamp: new Date().toISOString(),
+          temperature: 4.2,
+          humidity: 65,
+          location: shipment.destination,
+          route_progress: 1,
+        }],
+      },
+    });
+    render(<App />);
+
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    expect(screen.queryByRole("dialog", { name: "Destination reached" })).not.toBeInTheDocument();
   });
 
   it("updates live alerts and acknowledges them", async () => {

@@ -102,6 +102,7 @@ DATABASE_URL=sqlite:///./polaris.db
 #### Simulation
 - `GET /api/simulation/scenarios` — List scenarios
 - `POST /api/simulation/start` — Start simulation
+- `POST /api/simulation/fast-forward?shipment_id={id}` — Fast-forward an active demo journey to its destination (`DEMO_MODE=true`)
 - `POST /api/simulation/stop` — Stop simulation
 - `POST /api/simulation/scenario` — Trigger scenario
 

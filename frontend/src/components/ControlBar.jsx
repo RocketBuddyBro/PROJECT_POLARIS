@@ -13,10 +13,12 @@ export function ControlBar({
   selectedId,
   onSelect,
   onStart,
+  onFastForward,
   onStop,
   onScenario,
   onReset,
   simulationRunning,
+  journeyComplete,
   telemetryLive,
   busy,
   resetBusy,
@@ -51,6 +53,13 @@ export function ControlBar({
       <div className="control-actions">
         <button className="button button-primary" onClick={onStart} disabled={!selectedId || busy || simulationRunning}>
           Start simulation
+        </button>
+        <button
+          className="button button-subtle"
+          onClick={onFastForward}
+          disabled={!selectedId || busy || !simulationRunning || journeyComplete}
+        >
+          Fast-forward to destination
         </button>
         <button className="button button-danger" onClick={onStop} disabled={!selectedId || busy || (!simulationRunning && !telemetryLive)}>
           Stop simulation

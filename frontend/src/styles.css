@@ -415,10 +415,17 @@ body {
 }
 
 .truck-marker {
+  display: grid;
+  place-items: center;
+  min-width: 58px;
+  min-height: 30px;
   color: #ffffff;
   background: #176b53;
+  border: 3px solid #ffffff;
+  border-radius: 8px;
   border-color: #ffffff;
-  box-shadow: 0 2px 8px rgba(23, 45, 59, 0.24);
+  box-shadow: 0 2px 8px rgba(23, 45, 59, 0.55), 0 0 0 2px #176b53;
+  font: 800 0.57rem ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 
 .state-pill, .count-badge {
@@ -1838,6 +1845,101 @@ body {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
+}
+
+.status-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 10, 18, 0.62);
+}
+
+.status-modal {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 22px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+}
+
+.status-modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.status-modal h2 {
+  margin: 0;
+  color: var(--ui-heading);
+  font-size: 1.15rem;
+}
+
+.status-modal-copy {
+  margin: 14px 0;
+  color: var(--ui-muted);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.audit-result {
+  padding: 12px;
+  color: var(--ui-text);
+  background: var(--ui-surface-alt);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.audit-celebration {
+  margin: 12px 0 0;
+  color: var(--ui-success-text);
+  font-size: 0.84rem;
+  font-weight: 750;
+  text-align: center;
+}
+
+.status-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.arrival-modal {
+  text-align: center;
+  border-color: var(--ui-success-border);
+}
+
+.arrival-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 18px auto 12px;
+  color: var(--ui-success-text);
+  background: var(--ui-success-bg);
+  border: 1px solid var(--ui-success-border);
+  border-radius: 50%;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.arrival-modal .status-modal-copy {
+  margin-bottom: 20px;
+}
+
+.arrival-modal .status-modal-copy strong {
+  color: var(--ui-heading);
 }
 
 /* Pass 4 (additive): demo reset control, right-aligned within the existing

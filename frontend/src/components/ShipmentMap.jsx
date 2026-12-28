@@ -107,9 +107,15 @@ export function ShipmentMap({ shipment, reading, risk, reroute }) {
             />
           );
         })}
-        {reading?.location && (
-          <Marker position={[reading.location.lat, reading.location.lon]} icon={truckIcon}>
-            <Popup>Live truck position</Popup>
+        {(reading?.location || shipment?.origin) && (
+          <Marker
+            position={[
+              reading?.location?.lat ?? shipment.origin.lat,
+              reading?.location?.lon ?? shipment.origin.lon,
+            ]}
+            icon={truckIcon}
+          >
+            <Popup>{reading?.location ? "Live truck position" : "Truck at journey origin"}</Popup>
           </Marker>
         )}
       </MapContainer>

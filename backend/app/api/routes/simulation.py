@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.config import settings
 from app.core.auth.dependencies import require_role
 from app.models.scenario import Scenario, ScenarioTrigger
 
@@ -61,6 +62,43 @@ async def stop_simulation(
         "status": "stopped",
         "shipment_id": shipment_id,
         "message": "Simulation stopped"
+    }
+
+
+@router.post("/simulation/fast-forward")
+async def fast_forward_simulation(
+    shipment_id: str,
+    request: Request,
+    _user: dict = Depends(require_role("operator")),
+):
+    """Fast-forward an active demo simulation to its destination."""
+    if not settings.demo_mode:
+        raise HTTPException(
+            status_code=403,
+            detail="Fast-forward requires DEMO_MODE=true",
+        )
+
+    runtime = request.app.state.runtime
+    if not runtime.get_shipment(shipment_id):
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    state = runtime.engine.fast_forward_simulation(shipment_id)
+    if state is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start the shipment simulation before fast-forwarding",
+        )
+
+    runtime.append_audit_entry(
+        event_type="demo_journey_fast_forwarded",
+        shipment_id=shipment_id,
+        data={"route_progress": state.route_progress},
+    )
+    return {
+        "status": "arriving",
+        "shipment_id": shipment_id,
+        "route_progress": state.route_progress,
+        "message": "Demo journey fast-forwarded to the destination",
     }
 
 
