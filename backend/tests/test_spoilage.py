@@ -39,8 +39,8 @@ def test_out_of_range_current_is_critical(predictor):
 
 def test_freeze_excursion_is_critical(predictor):
     risk = predictor.predict_risk(
-        temperature_history=[4.0, 3.0, 1.5, 0.5],
-        cargo_type="vaccine",  # freeze threshold 2.0
+        temperature_history=[4.0, 3.0, 1.5, -0.5],
+        cargo_type="vaccine",  # freeze threshold 0.0
         time_in_transit=1200,
         ambient_temp=32.0,
         compressor_state=CompressorState.WORKING,

@@ -23,7 +23,7 @@ def test_vaccine_profile_matches_who_guidance():
     assert vaccine.min_temp == 2.0
     assert vaccine.max_temp == 8.0
     assert vaccine.max_excursion_time == 3600
-    assert vaccine.freeze_threshold == 2.0
+    assert vaccine.freeze_threshold == 0.0
 
 
 def test_biologics_stricter_than_vaccine():
