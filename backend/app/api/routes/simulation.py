@@ -41,7 +41,15 @@ async def start_simulation(
     if not shipment:
         raise HTTPException(status_code=404, detail="Shipment not found")
 
-    runtime.engine.start_simulation(shipment)
+    # Seed the box temperature at the midpoint of the cargo's safe band so a
+    # healthy shipment starts in spec. The old fixed 4.0 °C engine default sat
+    # exactly on the produce band floor (4–12 °C), which tripped the spoilage
+    # rule on the first tick — a critical Thermal Risk marker and a premature
+    # Plan B suggestion at t=0 with no scenario involved.
+    spec = shipment.holdover_spec
+    initial_temp = (spec.min_temp + spec.max_temp) / 2.0
+
+    runtime.engine.start_simulation(shipment, initial_temp=initial_temp)
     return {
         "status": "started",
         "shipment_id": shipment_id,

@@ -433,6 +433,7 @@ class SimulationEngine:
         target_lat: float,
         target_lon: float,
         target_name: Optional[str] = None,
+        route_override: Optional[Dict] = None,
     ) -> Optional[Dict]:
         """Splice a diversion leg onto the live polyline (Plan B, Patch #7).
 
@@ -451,6 +452,10 @@ class SimulationEngine:
             shipment_id: Active simulation to divert.
             target_lat/target_lon: Diversion target coordinates.
             target_name: Optional display name for the target.
+            route_override: Optional pre-resolved routing result (same
+                shape ``RoutingClient.calculate_route`` returns) used
+                instead of fetching the primary road — e.g. a specific
+                OSRM alternative for ``alternative_route`` reroutes.
 
         Returns:
             ``None`` when the simulation is unknown; otherwise a dict with
@@ -480,11 +485,12 @@ class SimulationEngine:
             lat=target_lat, lon=target_lon, name=target_name
         )
 
-        # Diversion-leg geometry: prefer OSRM road data (the client also
-        # serves straight-line geometry with source="fallback" offline);
-        # synthesize a two-point leg only when no geometry comes back.
-        result = None
-        if self._routing_client is not None:
+        # Diversion-leg geometry: prefer a caller-resolved override (a
+        # specific OSRM alternative), else the primary road via OSRM (the
+        # client also serves straight-line geometry with source="fallback"
+        # offline); synthesize a two-point leg only when nothing comes back.
+        result = route_override
+        if result is None and self._routing_client is not None:
             try:
                 result = await self._routing_client.calculate_route(
                     truck_location, target_location

@@ -17,6 +17,10 @@ const ALTERNATIVE_COLORS = ["#4d9fff", "#b478ff", "#38c6d9", "#f59f4c", "#7ddc8a
 // palette and the alternative-route palette.
 const DIVERSION_COLOR = "#22d3ee";
 
+// Applied Re-route line (Patch #7 extension): solid blue — the truck is
+// driving a specific alternative road toward the original destination.
+const APPLIED_ROUTE_COLOR = "#4d9fff";
+
 const depotIcon = L.divIcon({
   className: "depot-marker",
   html: "<span>❄</span>",
@@ -67,7 +71,7 @@ export function formatDelta(value, unit) {
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} ${unit}`;
 }
 
-export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueStatus, diversion }) {
+export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueStatus, diversion, routeOverride, previewedAlternativeIndex = null }) {
   const waypointRoute = shipment?.route?.length
     ? shipment.route
     : shipment
@@ -87,7 +91,19 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
   // route, so the map always shows where the truck is actually headed.
   const diversionPositions = useMemo(() => toLatLng(diversion?.coordinates), [diversion]);
   const diversionActive = diversionPositions.length > 1;
-  const currentPositions = diversionActive ? diversionPositions : basePositions;
+  // Re-route / Restore override (Patch #7 extension): the latest applied
+  // alternative road or restored route takes the same precedence slot,
+  // without the depot-diversion styling.
+  const overridePositions = useMemo(
+    () => toLatLng(routeOverride?.coordinates),
+    [routeOverride],
+  );
+  const overrideActive = overridePositions.length > 1;
+  const currentPositions = diversionActive
+    ? diversionPositions
+    : overrideActive
+      ? overridePositions
+      : basePositions;
 
   const alternatives = Array.isArray(reroute?.alternatives) ? reroute.alternatives : [];
   const source = reroute?.provenance?.source
@@ -134,23 +150,38 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
             positions={currentPositions}
             pathOptions={diversionActive
               ? { color: DIVERSION_COLOR, weight: 5, opacity: 0.95 }
-              : { color: routeColor(risk?.level), weight: 5, opacity: 0.9 }}
+              : overrideActive
+                ? { color: APPLIED_ROUTE_COLOR, weight: 5, opacity: 0.95 }
+                : { color: routeColor(risk?.level), weight: 5, opacity: 0.9 }}
           />
         )}
         {!diversionActive && alternatives.map((alternative, index) => {
           const positions = toLatLng(alternative?.coordinates);
           if (positions.length < 2) return null;
+          const altIndex = alternative?.index ?? index + 1;
+          // Re-route stepper preview: the selected road gets a solid
+          // highlight over its dashed baseline as the user cycles.
+          const previewed =
+            previewedAlternativeIndex != null && altIndex === previewedAlternativeIndex;
+          const color = ALTERNATIVE_COLORS[index % ALTERNATIVE_COLORS.length];
           return (
-            <Polyline
-              key={alternative?.index ?? index}
-              positions={positions}
-              pathOptions={{
-                color: ALTERNATIVE_COLORS[index % ALTERNATIVE_COLORS.length],
-                weight: 4,
-                opacity: 0.85,
-                dashArray: "8 6",
-              }}
-            />
+            <React.Fragment key={alternative?.index ?? index}>
+              <Polyline
+                positions={positions}
+                pathOptions={{
+                  color,
+                  weight: 4,
+                  opacity: 0.85,
+                  dashArray: "8 6",
+                }}
+              />
+              {previewed && (
+                <Polyline
+                  positions={positions}
+                  pathOptions={{ color, weight: 7, opacity: 1 }}
+                />
+              )}
+            </React.Fragment>
           );
         })}
         {hazards.map((hazard) => (
@@ -209,30 +240,52 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
           {Number.isFinite(diversionKm) ? ` (${diversionKm.toFixed(1)} km)` : ""}
         </div>
       )}
+      {!diversionActive && overrideActive && (
+        <div className="diversion-notice route-notice" role="status">
+          {routeOverride?.target_type === "restore_original"
+            ? `Route restored — heading back to ${routeOverride?.diverted_to || "the original destination"}`
+            : `Route applied — ${routeOverride?.diverted_to || "new path"} toward the original destination`}
+        </div>
+      )}
       {reroute && (
         <div className="reroute-summary">
           <span className="reroute-caption">REROUTE OPTIONS</span>
           {alternatives.length ? (
-            alternatives.map((alternative, index) => (
-              <span className="reroute-row" key={alternative?.index ?? index}>
-                <i
-                  style={{ backgroundColor: ALTERNATIVE_COLORS[index % ALTERNATIVE_COLORS.length] }}
-                  aria-hidden="true"
-                />
-                <b>ALT {alternative?.index ?? index + 1}</b>
-                <span>
-                  {formatDelta(alternative?.distance_delta_km, "km")} ·{" "}
-                  {formatDelta(alternative?.duration_delta_min, "min")}
+            alternatives.map((alternative, index) => {
+              const altIndex = alternative?.index ?? index + 1;
+              const previewed =
+                previewedAlternativeIndex != null && altIndex === previewedAlternativeIndex;
+              return (
+                <span
+                  className={`reroute-row${previewed ? " reroute-row-previewed" : ""}`}
+                  key={altIndex}
+                >
+                  <i
+                    style={{ backgroundColor: ALTERNATIVE_COLORS[index % ALTERNATIVE_COLORS.length] }}
+                    aria-hidden="true"
+                  />
+                  <b>ALT {altIndex}</b>
+                  <span>
+                    {formatDelta(alternative?.distance_delta_km, "km")} ·{" "}
+                    {formatDelta(alternative?.duration_delta_min, "min")}
+                  </span>
                 </span>
-              </span>
-            ))
+              );
+            })
           ) : (
             <span className="reroute-row">No alternative routes returned</span>
           )}
           {source && <span className={`freshness freshness-${source}`}>{source}</span>}
         </div>
       )}
-      <div className="map-legend"><i style={{ backgroundColor: diversionActive ? DIVERSION_COLOR : routeColor(risk?.level) }} /> {diversionActive ? "Diverted route (Plan B)" : "Route shown by current risk level"}</div>
+      <div className="map-legend">
+        <i style={{ backgroundColor: diversionActive ? DIVERSION_COLOR : overrideActive ? APPLIED_ROUTE_COLOR : routeColor(risk?.level) }} />
+        {diversionActive
+          ? "Diverted route (Plan B)"
+          : overrideActive
+            ? "Applied route (Re-route)"
+            : "Route shown by current risk level"}
+      </div>
       {(hazards.length > 0 || depotValid) && (
         <div className="map-legend map-legend-secondary">
           {depotValid && <span className="legend-key"><i className="legend-depot" aria-hidden="true">❄</i> Cold depot</span>}

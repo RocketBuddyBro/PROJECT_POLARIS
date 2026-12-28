@@ -25,6 +25,15 @@ export default function App() {
     const savedTheme = window.localStorage.getItem("polaris-theme");
     return themes.some(([value]) => value === savedTheme) ? savedTheme : "light";
   });
+  // Re-route stepper preview: the route_index currently highlighted on
+  // the map (0 = primary, 1..n = alternatives; null = nothing previewed).
+  const [routePreviewIndex, setRoutePreviewIndex] = useState(null);
+
+  // A fresh shipment rebuilds the stepper context; never carry a stale
+  // preview highlight across shipments.
+  useEffect(() => {
+    setRoutePreviewIndex(null);
+  }, [dashboard.selectedId]);
 
   // Plan B (Patch #7): the divert button highlights itself automatically
   // when risk is high/critical or an equipment-failure / tamper alert is
@@ -135,7 +144,9 @@ export default function App() {
           onStop={dashboard.stopSimulation}
           onScenario={dashboard.triggerScenario}
           onReset={dashboard.resetDemo}
-          onDivert={dashboard.divertToNearestDepot}
+          onDivert={dashboard.divertToDepot}
+          onRestoreRoute={dashboard.restoreRoute}
+          onApplyRoute={dashboard.applyRoute}
           simulationRunning={dashboard.simulationRunning}
           telemetryLive={dashboard.telemetryLive}
           busy={dashboard.busy}
@@ -143,6 +154,9 @@ export default function App() {
           divertBusy={dashboard.rerouteBusy}
           divertSuggested={planBSuggested}
           diversionActive={Boolean(dashboard.diversion)}
+          divertOptions={dashboard.nearbyDepots}
+          routeOptions={dashboard.routeOptions}
+          onRoutePreviewChange={setRoutePreviewIndex}
         />
 
         <EnvironmentalStrip data={dashboard.environmental} />
@@ -156,6 +170,12 @@ export default function App() {
             alerts={dashboard.alerts}
             queueStatus={dashboard.queueStatus}
             diversion={dashboard.diversion}
+            routeOverride={dashboard.routeOverride}
+            previewedAlternativeIndex={
+              Number.isFinite(routePreviewIndex) && routePreviewIndex >= 1
+                ? routePreviewIndex
+                : null
+            }
           />
           <div className="side-column">
             <TelemetryOverview

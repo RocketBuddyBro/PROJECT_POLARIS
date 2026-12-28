@@ -8,6 +8,36 @@ const scenarios = [
   ["signal_loss", "Signal loss"],
 ];
 
+// Emergency Divert always ends with this synthetic option: cycling right
+// from the farthest depot lands on "Original destination" (Restore), and
+// cycling left from there walks back through the depots.
+const ORIGINAL_DESTINATION = { name: null, label: "Original destination" };
+
+function formatKm(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? `${Math.round(numeric)} km` : null;
+}
+
+// "<Depot> · <X> km" for depots, plain label for the original destination.
+function divertTargetLabel(option) {
+  if (!option?.name) return ORIGINAL_DESTINATION.label;
+  const km = formatKm(option.distance_km);
+  return km ? `${option.name} · ${km}` : option.name;
+}
+
+// "Route 1 (Primary) · 348 km" / "Alt 1 (+57 km) · 405 km".
+function routeTargetLabel(option) {
+  if (!option) return "";
+  const base = option.label || `Route ${option.route_index + 1}`;
+  const delta = Number(option.delta_km);
+  const deltaText =
+    option.route_index > 0 && Number.isFinite(delta)
+      ? ` (${delta > 0 ? "+" : ""}${Math.round(delta)} km)`
+      : "";
+  const km = formatKm(option.distance_km);
+  return km ? `${base}${deltaText} · ${km}` : `${base}${deltaText}`;
+}
+
 export function ControlBar({
   shipments,
   selectedId,
@@ -17,6 +47,8 @@ export function ControlBar({
   onScenario,
   onReset,
   onDivert,
+  onRestoreRoute,
+  onApplyRoute,
   simulationRunning,
   telemetryLive,
   busy,
@@ -24,14 +56,76 @@ export function ControlBar({
   divertBusy,
   divertSuggested,
   diversionActive,
+  divertOptions = [],
+  routeOptions = [],
+  onRoutePreviewChange,
 }) {
   // Two-step confirmation so the destructive reset is never one stray click.
   const [confirming, setConfirming] = useState(false);
+  // Stepper cursors: index into the divert choices / route options.
+  const [divertIndex, setDivertIndex] = useState(0);
+  const [routeIdx, setRouteIdx] = useState(0);
   const resetDisabled = busy || resetBusy;
+  // Divert/Re-route act on a live shipment only (the backend rejects
+  // reroutes while no simulation runs).
+  const live = simulationRunning || telemetryLive;
+
+  // Emergency Divert choices: depots nearest → farthest (backend order),
+  // ending with "Original destination".
+  const divertChoices = [...divertOptions, ORIGINAL_DESTINATION];
+  const divertIdx = Math.min(Math.max(divertIndex, 0), divertChoices.length - 1);
+  const selectedDivert = divertChoices[divertIdx];
+  const atOriginal = !selectedDivert?.name;
+  const divertControlsDisabled = !selectedId || !live || divertBusy;
+
+  // Re-route choices: Route 1 (Primary) + OSRM alternatives.
+  const routeIdxClamped = Math.min(
+    Math.max(routeIdx, 0),
+    Math.max(routeOptions.length - 1, 0),
+  );
+  const selectedRoute = routeOptions[routeIdxClamped];
+  const singleRoad = routeOptions.length === 1;
+  const routeControlsDisabled = !selectedId || !live || divertBusy;
 
   const confirmReset = async () => {
     setConfirming(false);
     if (onReset) await onReset();
+  };
+
+  const cycleDivert = (delta) => {
+    setDivertIndex((current) =>
+      Math.min(
+        Math.max(current + delta, 0),
+        divertChoices.length - 1,
+      ),
+    );
+  };
+
+  const cycleRoute = (delta) => {
+    const next = Math.min(
+      Math.max(routeIdxClamped + delta, 0),
+      routeOptions.length - 1,
+    );
+    setRouteIdx(next);
+    // Mirror the previewed road up to the map (route_index contract:
+    // 0 = primary, 1..n = alternatives).
+    if (onRoutePreviewChange && routeOptions[next]) {
+      onRoutePreviewChange(routeOptions[next].route_index);
+    }
+  };
+
+  const handleDivertAction = () => {
+    if (divertControlsDisabled) return;
+    if (atOriginal) {
+      if (onRestoreRoute) onRestoreRoute();
+    } else if (onDivert) {
+      onDivert(selectedDivert.name);
+    }
+  };
+
+  const handleApplyRoute = () => {
+    if (routeControlsDisabled || !selectedRoute) return;
+    if (onApplyRoute) onApplyRoute(selectedRoute.route_index, routeTargetLabel(selectedRoute));
   };
 
   return (
@@ -59,32 +153,130 @@ export function ControlBar({
         <button className="button button-danger" onClick={onStop} disabled={!selectedId || busy || (!simulationRunning && !telemetryLive)}>
           Stop simulation
         </button>
-        {/* Plan B (Patch #7): manual diversion to the nearest cold depot.
-            Highlighted automatically when risk is high/critical or an
-            equipment-failure / tamper alert is open; usable any time the
-            simulation is live. */}
-        <button
-          className={[
-            "button",
-            "button-subtle",
-            "plan-b",
-            divertSuggested && !diversionActive ? "plan-b-suggested" : "",
-            diversionActive ? "plan-b-active" : "",
-          ].filter(Boolean).join(" ")}
-          onClick={onDivert}
-          disabled={!selectedId || divertBusy || (!simulationRunning && !telemetryLive)}
-          title={
-            diversionActive
-              ? "A diversion is active — click again to re-divert to the nearest depot from the current position"
-              : "Divert the live shipment to the nearest cold depot (Plan B)"
-          }
-        >
-          {divertBusy
-            ? "Diverting…"
-            : diversionActive
-              ? "Plan B active — re-divert"
-              : "Plan B: Divert to nearest depot"}
-        </button>
+        {/* Emergency Divert (Patch #7 extension): ◀ cycle through the
+            corridor depots — dynamically sorted nearest → farthest from
+            the truck's live GPS — ending with "Original destination"
+            (Restore). Highlighted automatically when risk is
+            high/critical or an equipment-failure / tamper alert is open. */}
+        {live && divertOptions.length > 0 && (
+          <div
+            className={[
+              "stepper-group",
+              "divert-stepper",
+              divertSuggested && !diversionActive ? "stepper-suggested" : "",
+              diversionActive ? "stepper-active" : "",
+            ].filter(Boolean).join(" ")}
+            role="group"
+            aria-label="Emergency Divert"
+          >
+            <span className="stepper-caption">EMERGENCY DIVERT</span>
+            <div className="stepper-row">
+              <button
+                type="button"
+                className="stepper-arrow"
+                aria-label="Previous divert option"
+                onClick={() => cycleDivert(-1)}
+                disabled={!selectedId || !live || divertBusy || divertIdx === 0}
+              >
+                ◀
+              </button>
+              <span className="stepper-target" title={divertTargetLabel(selectedDivert)}>
+                {divertTargetLabel(selectedDivert)}
+              </span>
+              <button
+                type="button"
+                className="stepper-arrow"
+                aria-label="Next divert option"
+                onClick={() => cycleDivert(1)}
+                disabled={
+                  !selectedId ||
+                  !live ||
+                  divertBusy ||
+                  divertIdx === divertChoices.length - 1
+                }
+              >
+                ▶
+              </button>
+              <span className="stepper-count">{divertChoices.length} options</span>
+            </div>
+            <button
+              type="button"
+              className={[
+                "button",
+                atOriginal ? "button-subtle" : "button-warning",
+              ].join(" ")}
+              onClick={handleDivertAction}
+              disabled={divertControlsDisabled}
+              title={
+                atOriginal
+                  ? "Re-path from the current position back to the original destination"
+                  : `Divert the live shipment to ${selectedDivert?.name || "the selected depot"}`
+              }
+            >
+              {divertBusy
+                ? atOriginal
+                  ? "Restoring…"
+                  : "Diverting…"
+                : atOriginal
+                  ? "Restore"
+                  : "Divert"}
+            </button>
+          </div>
+        )}
+        {/* Re-route (Patch #7 extension): ◀ cycle the primary road and
+            OSRM alternatives toward the original destination; the
+            previewed road highlights on the map, Apply moves the truck
+            onto it. Hidden entirely when no reroute data is loaded. */}
+        {live && routeOptions.length >= 1 && (
+          <div className="stepper-group reroute-stepper" role="group" aria-label="Re-route">
+            <span className="stepper-caption">RE-ROUTE</span>
+            <div className="stepper-row">
+              <button
+                type="button"
+                className="stepper-arrow"
+                aria-label="Previous route option"
+                onClick={() => cycleRoute(-1)}
+                disabled={!selectedId || !live || divertBusy || singleRoad || routeIdxClamped === 0}
+              >
+                ◀
+              </button>
+              <span className="stepper-target" title={routeTargetLabel(selectedRoute)}>
+                {routeTargetLabel(selectedRoute)}
+              </span>
+              <button
+                type="button"
+                className="stepper-arrow"
+                aria-label="Next route option"
+                onClick={() => cycleRoute(1)}
+                disabled={
+                  !selectedId ||
+                  !live ||
+                  divertBusy ||
+                  singleRoad ||
+                  routeIdxClamped === routeOptions.length - 1
+                }
+              >
+                ▶
+              </button>
+              {singleRoad && (
+                <span className="stepper-note">Only 1 road route available</span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="button button-subtle"
+              onClick={handleApplyRoute}
+              disabled={routeControlsDisabled || !selectedRoute}
+              title={
+                selectedRoute
+                  ? `Move the truck onto ${routeTargetLabel(selectedRoute)}`
+                  : "No route available"
+              }
+            >
+              {divertBusy ? "Applying…" : "Apply route"}
+            </button>
+          </div>
+        )}
       </div>
       <div className="scenario-actions" aria-label="Demo scenarios">
         {scenarios.map(([id, label]) => (

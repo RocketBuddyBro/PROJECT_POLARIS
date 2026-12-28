@@ -192,7 +192,9 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); out
   .topbar { align-items: flex-start; flex-direction: column; }
   .connection-stack { justify-content: flex-start; }
   .control-actions { width: 100%; }
-  .control-actions .button { flex: 1; }
+  /* Direct-child buttons only: the Emergency Divert / Re-route stepper
+     groups nest their own buttons and must keep their compact layout. */
+  .control-actions > .button { flex: 1; }
   .scenario-actions .button { flex: 1 1 calc(50% - 8px); }
   .chart-grid, .side-column { grid-template-columns: 1fr; }
   .environment-strip { gap: 12px; }
@@ -1862,17 +1864,84 @@ body {
    popups keep their light surface in every theme, so popup body text uses
    a fixed dark palette. */
 
-/* Plan B button states. */
-.plan-b-suggested {
+/* Warning-toned action button (Emergency Divert → Divert). */
+.button-warning {
   color: var(--ui-warning-text);
   background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+}
+
+/* Emergency Divert / Re-route steppers (Patch #7 extension): a caption,
+   a ◀ | target | ▶ cycle row, and the action button. Colours come from
+   theme vars so light/dark/terminal/aurora inherit for free. */
+.stepper-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--ui-surface-alt);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+}
+
+.stepper-caption {
+  color: var(--ui-muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.stepper-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper-arrow {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 4px 7px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.stepper-arrow:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.stepper-target {
+  min-width: 150px;
+  max-width: 230px;
+  overflow: hidden;
+  color: var(--ui-text);
+  font-family: var(--ui-font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stepper-count,
+.stepper-note {
+  color: var(--ui-muted);
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+/* The divert stepper borrows the old Plan B attention cues. */
+.stepper-suggested {
   border-color: var(--ui-warning-border);
   animation: plan-b-pulse 1.6s ease-in-out infinite;
 }
 
-.plan-b-active {
-  color: var(--ui-success-text);
-  background: var(--ui-success-bg);
+.stepper-active {
   border-color: var(--ui-success-border);
 }
 
@@ -1891,6 +1960,20 @@ body {
   border-radius: 8px;
   font-size: 0.78rem;
   font-weight: 600;
+}
+
+/* Applied Re-route / restored-route notice (success tone). */
+.route-notice {
+  color: var(--ui-success-text);
+  background: var(--ui-success-bg);
+  border-color: var(--ui-success-border);
+}
+
+/* Previewed alternative row in the reroute summary (Re-route stepper). */
+.reroute-row-previewed {
+  background: var(--ui-surface-alt);
+  outline: 1px solid var(--ui-accent);
+  border-radius: 4px;
 }
 
 /* Cold depot + hazard markers (Leaflet divIcons). */
@@ -1926,7 +2009,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .plan-b-suggested, .hazard-marker { animation: none; }
+  .stepper-suggested, .hazard-marker { animation: none; }
 }
 
 /* Popup bodies (fixed dark ink on the white leaflet surface). */

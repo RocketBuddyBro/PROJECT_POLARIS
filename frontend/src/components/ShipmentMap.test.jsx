@@ -7,8 +7,18 @@ vi.mock("react-leaflet", () => ({
   MapContainer: ({ children }) => <div data-testid="map">{children}</div>,
   Marker: ({ children }) => <div data-testid="marker">{children}</div>,
   // Render the converted positions so the GeoJSON -> Leaflet mapping is
-  // asserted end to end, not just on the pure helper.
-  Polyline: ({ positions }) => <div data-testid="polyline">{JSON.stringify(positions)}</div>,
+  // asserted end to end, not just on the pure helper. Path options ride
+  // along as data attributes (preview-overlay assertions).
+  Polyline: ({ positions, pathOptions = {} }) => (
+    <div
+      data-testid="polyline"
+      data-color={pathOptions.color}
+      data-weight={pathOptions.weight}
+      data-dash={pathOptions.dashArray || ""}
+    >
+      {JSON.stringify(positions)}
+    </div>
+  ),
   Popup: ({ children }) => <div>{children}</div>,
   TileLayer: () => null,
 }));
@@ -334,5 +344,184 @@ describe("ShipmentMap Plan B diversion (Patch #7)", () => {
     expect(screen.getAllByTestId("polyline")).toHaveLength(1);
     expect(screen.queryByText(/Plan B active/)).not.toBeInTheDocument();
     expect(screen.queryByText("COLD DEPOT")).not.toBeInTheDocument();
+  });
+});
+
+// --- Patch #7 extension: Re-route preview + applied/restore override -----
+
+const routeAlternativesFixture = [
+  {
+    index: 1,
+    distance_km: 340.0,
+    duration_min: 370.0,
+    coordinates: [[80.3, 13.1], [77.6, 12.98]],
+    distance_delta_km: 12.7,
+    duration_delta_min: 15,
+  },
+  {
+    index: 2,
+    distance_km: 355.0,
+    duration_min: 390.0,
+    coordinates: [[80.4, 13.2], [77.7, 12.99]],
+    distance_delta_km: 27.7,
+    duration_delta_min: 35,
+  },
+];
+
+const appliedRouteFixture = {
+  shipment_id: "VAC-CHN-BLR-001",
+  diverted_to: "Bengaluru Cold Depot",
+  target_type: "alternative_route",
+  route_index: 1,
+  distance_km: 330.2,
+  duration_min: 360.0,
+  // GeoJSON [lon, lat] spliced polyline from the backend.
+  coordinates: [[80.2707, 13.0827], [78.4, 13.02], [77.5946, 12.9716]],
+  from_location: { lat: 13.0827, lon: 80.2707 },
+  target_coords: { lat: 12.9716, lon: 77.5946 },
+  coordinate_status: "verified",
+  provenance: { source: "live", fetched_at: null, is_stale: false },
+  audit_entry_id: "audit-route-1",
+};
+
+describe("ShipmentMap Re-route preview (Patch #7 extension)", () => {
+  function renderMap(previewedAlternativeIndex) {
+    return render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={{ level: "low" }}
+        reroute={rerouteFixture({ alternatives: routeAlternativesFixture })}
+        previewedAlternativeIndex={previewedAlternativeIndex}
+      />,
+    );
+  }
+
+  it("draws a solid highlight over the previewed alternative", () => {
+    renderMap(1);
+    const lines = screen.getAllByTestId("polyline");
+    // Current route + alt 1 dashed + alt 1 preview overlay + alt 2 dashed.
+    expect(lines).toHaveLength(4);
+    const overlay = lines.filter(
+      (node) => node.getAttribute("data-weight") === "7",
+    );
+    expect(overlay).toHaveLength(1);
+    expect(overlay[0].textContent).toBe(
+      JSON.stringify([[13.1, 80.3], [12.98, 77.6]]),
+    );
+    // The matching summary row is flagged for the stepper sync.
+    const previewedRow = document.querySelector(".reroute-row-previewed");
+    expect(previewedRow).toBeInTheDocument();
+    expect(previewedRow).toHaveTextContent("ALT 1");
+  });
+
+  it("moves the highlight as the selection cycles", () => {
+    const { rerender } = renderMap(1);
+    rerender(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={{ level: "low" }}
+        reroute={rerouteFixture({ alternatives: routeAlternativesFixture })}
+        previewedAlternativeIndex={2}
+      />,
+    );
+    const overlay = screen
+      .getAllByTestId("polyline")
+      .filter((node) => node.getAttribute("data-weight") === "7");
+    expect(overlay).toHaveLength(1);
+    expect(overlay[0].textContent).toBe(
+      JSON.stringify([[13.2, 80.4], [12.99, 77.7]]),
+    );
+    expect(document.querySelector(".reroute-row-previewed")).toHaveTextContent("ALT 2");
+  });
+
+  it("draws no highlight when nothing is previewed", () => {
+    renderMap(null);
+    const lines = screen.getAllByTestId("polyline");
+    expect(lines).toHaveLength(3);
+    expect(
+      lines.filter((node) => node.getAttribute("data-weight") === "7"),
+    ).toHaveLength(0);
+    expect(document.querySelector(".reroute-row-previewed")).toBeNull();
+  });
+});
+
+describe("ShipmentMap applied route override (Patch #7 extension)", () => {
+  it("draws the applied road as the current route with a success notice", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={{ level: "low" }}
+        reroute={rerouteFixture()}
+        routeOverride={appliedRouteFixture}
+      />,
+    );
+    const lines = screen.getAllByTestId("polyline");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].textContent).toBe(
+      JSON.stringify([[13.0827, 80.2707], [13.02, 78.4], [12.9716, 77.5946]]),
+    );
+    expect(lines[0].getAttribute("data-color")).toBe("#4d9fff");
+    expect(
+      screen.getByText(
+        /Route applied — Bengaluru Cold Depot toward the original destination/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Applied route (Re-route)")).toBeInTheDocument();
+  });
+
+  it("announces a restored route differently", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={{ level: "low" }}
+        reroute={rerouteFixture()}
+        routeOverride={{
+          ...appliedRouteFixture,
+          target_type: "restore_original",
+        }}
+      />,
+    );
+    expect(
+      screen.getByText(/Route restored — heading back to Bengaluru Cold Depot/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Route applied/)).not.toBeInTheDocument();
+  });
+
+  it("keeps an active depot diversion authoritative over the override", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={null}
+        reroute={rerouteFixture()}
+        diversion={diversionFixture}
+        routeOverride={appliedRouteFixture}
+      />,
+    );
+    // The cyan diversion line wins the precedence slot...
+    expect(
+      screen.getAllByTestId("polyline")[0].getAttribute("data-color"),
+    ).toBe("#22d3ee");
+    expect(screen.getByText(/Plan B active/)).toBeInTheDocument();
+    // ...and the applied-route notice stays hidden.
+    expect(screen.queryByText(/Route applied/)).not.toBeInTheDocument();
+  });
+
+  it("ignores an override without usable geometry", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={null}
+        reroute={rerouteFixture()}
+        routeOverride={{ ...appliedRouteFixture, coordinates: [] }}
+      />,
+    );
+    expect(screen.getAllByTestId("polyline")).toHaveLength(1);
+    expect(screen.queryByText(/Route applied/)).not.toBeInTheDocument();
   });
 });

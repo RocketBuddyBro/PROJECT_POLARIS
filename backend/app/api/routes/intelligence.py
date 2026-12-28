@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth.dependencies import require_role
+from app.core.external.routing import haversine_km
 from app.core.intelligence.environmental import EnvironmentalRiskAssessor
 from app.core.logistics.depots import (
     find_depot_by_name,
@@ -24,6 +25,7 @@ from app.core.logistics.depots import (
 )
 from app.models.alert import AlertType
 from app.models.reroute import RerouteRequest
+from app.models.shipment import Location
 
 router = APIRouter()
 
@@ -165,6 +167,64 @@ async def get_reroute_options(
     }
 
 
+@router.get("/shipments/{shipment_id}/nearby-depots")
+async def get_nearby_depots(shipment_id: str, request: Request):
+    """All corridor depots sorted nearest → farthest from the truck.
+
+    The distance anchor is the truck's **live GPS position** while a
+    simulation runs; before the first reading (or when no simulation is
+    active) the shipment origin is used instead, and the response says
+    which one it was (``anchor.source``). Powers the Emergency Divert
+    stepper, whose options re-sort as the truck moves.
+    """
+    runtime = request.app.state.runtime
+    shipment = runtime.get_shipment(shipment_id)
+    if shipment is None:
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    state = runtime.engine.get_simulation(shipment_id)
+    if state is not None and state.location is not None:
+        anchor = state.location
+        anchor_source = "live_gps"
+    else:
+        anchor = shipment.origin
+        anchor_source = "origin"
+
+    anchor_location = Location(lat=anchor.lat, lon=anchor.lon)
+    scored: List[tuple] = []
+    for depot in load_depots():
+        try:
+            km = haversine_km(
+                anchor_location,
+                Location(lat=depot["latitude"], lon=depot["longitude"]),
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+        scored.append((km, depot))
+    scored.sort(key=lambda item: item[0])
+
+    return {
+        "shipment_id": shipment_id,
+        "anchor": {
+            "lat": anchor.lat,
+            "lon": anchor.lon,
+            "source": anchor_source,
+        },
+        "depots": [
+            {
+                "name": depot["name"],
+                "city": depot.get("city"),
+                "lat": depot["latitude"],
+                "lon": depot["longitude"],
+                "distance_km": round(km, 1),
+                "coordinate_status": depot.get("coordinate_status")
+                or "unverified",
+            }
+            for km, depot in scored
+        ],
+    }
+
+
 @router.post("/shipments/{shipment_id}/reroute")
 async def reroute_shipment(
     shipment_id: str,
@@ -172,20 +232,24 @@ async def reroute_shipment(
     body: Optional[RerouteRequest] = None,
     _user: dict = Depends(require_role("operator")),
 ):
-    """Execute a Plan B diversion for a live shipment (Patch #7).
+    """Execute a route change for a live shipment (Patch #7 + Divert/Re-route).
 
-    ``nearest_depot`` diverts to the closest cold depot — haversine from
-    the live truck GPS position, falling back to the shipment origin —
-    optionally naming a specific facility via ``depot_name``.
+    ``nearest_depot`` diverts to a cold depot — haversine from the live
+    truck GPS position, falling back to the shipment origin — optionally
+    naming a specific facility via ``depot_name`` (Emergency Divert).
     ``alternative_route`` re-paths from the truck position to the
-    original destination.
+    original destination, optionally selecting a specific OSRM road via
+    ``route_index`` (0 = primary, 1..n = alternatives) (Re-route).
+    ``restore_original`` returns the truck from its current position to
+    the original destination and logs ``route_restored``.
 
     The live simulation's route polyline is spliced in place (the truck
     keeps its position and crawls toward the new target), the diversion
-    is persisted on the shipment record, and a ``route_diverted`` entry
-    is appended to the hash-chained audit log. Requires the ``operator``
-    role when ``AUTH_ENABLED=true`` (pass-through otherwise, like the
-    other simulation control routes).
+    is persisted on the shipment record, and a hash-chained audit entry
+    is appended (``route_diverted`` / ``route_changed`` /
+    ``route_restored``). Requires the ``operator`` role when
+    ``AUTH_ENABLED=true`` (pass-through otherwise, like the other
+    simulation control routes).
     """
     runtime = request.app.state.runtime
     shipment = runtime.get_shipment(shipment_id)
@@ -201,10 +265,12 @@ async def reroute_shipment(
 
     target_type = body.target_type if body else "nearest_depot"
 
-    # Anchor for depot selection: live truck GPS, else the origin.
+    # Anchor for depot selection / route origin: live truck GPS, else origin.
     anchor = state.location or shipment.origin
 
     depots = load_depots()
+    route_index: Optional[int] = None
+    route_override: Optional[Dict[str, Any]] = None
     if target_type == "nearest_depot":
         if body and body.depot_name:
             depot = find_depot_by_name(depots, body.depot_name)
@@ -221,14 +287,52 @@ async def reroute_shipment(
         target_lat, target_lon = depot["latitude"], depot["longitude"]
         target_name = depot["name"]
         coordinate_status = depot.get("coordinate_status") or "unverified"
-    else:  # alternative_route — re-path to the original destination.
+    elif target_type == "restore_original":
+        # Emergency Divert → "Original destination": re-path from the
+        # current GPS position back to the shipment's original destination.
         target_lat = shipment.destination.lat
         target_lon = shipment.destination.lon
         target_name = shipment.destination.name or "Original destination"
         coordinate_status = "verified"
+    else:  # alternative_route — Re-route to the original destination.
+        target_lat = shipment.destination.lat
+        target_lon = shipment.destination.lon
+        target_name = shipment.destination.name or "Original destination"
+        coordinate_status = "verified"
+        route_index = body.route_index if body and body.route_index is not None else 0
+        if route_index > 0:
+            # Resolve the exact OSRM alternative from the truck's current
+            # position; the engine splices this geometry instead of
+            # fetching the primary road itself.
+            routing_client = getattr(request.app.state, "routing_client", None)
+            if routing_client is None:
+                raise HTTPException(
+                    status_code=503, detail="Routing client not configured"
+                )
+            alt_result = await routing_client.get_alternative_routes(
+                Location(lat=anchor.lat, lon=anchor.lon),
+                Location(lat=target_lat, lon=target_lon, name=target_name),
+                max_alternatives=route_index,
+            )
+            alternatives = (alt_result.get("data") or {}).get("alternatives") or []
+            if len(alternatives) < route_index:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"OSRM returned {len(alternatives)} alternative "
+                        f"route(s) for this corridor; route_index "
+                        f"{route_index} is not available"
+                    ),
+                )
+            route_override = {
+                "source": alt_result.get("source"),
+                "fetched_at": alt_result.get("fetched_at"),
+                "is_stale": alt_result.get("is_stale"),
+                "data": alternatives[route_index - 1],
+            }
 
     result = await runtime.engine.divert_to(
-        shipment_id, target_lat, target_lon, target_name
+        shipment_id, target_lat, target_lon, target_name, route_override=route_override
     )
     if result is None:
         # Race: the simulation stopped between the check and the splice.
@@ -237,12 +341,13 @@ async def reroute_shipment(
             detail="Simulation is not running for this shipment",
         )
 
-    # Persist the diversion on the shipment record (additive key; the
-    # Shipment response model simply ignores it). A demo reset wipes it
+    # Persist the route change on the shipment record (additive key; the
+    # Shipment response model simply ignores it). A restore clears the
+    # record — no diversion is active afterwards. A demo reset wipes it
     # together with the rest of the seeded state.
     shipment_data = runtime.store.get_shipment(shipment_id)
     if shipment_data is not None:
-        shipment_data["diversion"] = {
+        shipment_data["diversion"] = None if target_type == "restore_original" else {
             "target_type": target_type,
             "target_name": target_name,
             "target_coords": {"lat": target_lat, "lon": target_lon},
@@ -254,6 +359,8 @@ async def reroute_shipment(
         runtime.store.save_shipment(shipment_data)
 
     # Audit: hash-chained, with the triggering alert context when present.
+    # Event vocabulary: depot diversion → route_diverted, road alternative
+    # → route_changed, restore → route_restored.
     active_types = sorted(
         {
             alert.type.value
@@ -267,26 +374,38 @@ async def reroute_shipment(
             )
         }
     )
-    reason = "plan_b_manual_diversion"
-    if active_types:
-        reason += f" ({', '.join(active_types)} active)"
+    if target_type == "restore_original":
+        event_type = "route_restored"
+        reason = "route_restored_original_destination"
+    elif target_type == "alternative_route":
+        event_type = "route_changed"
+        reason = f"reroute_alternative_route (route_index={route_index})"
+    else:
+        event_type = "route_diverted"
+        reason = "plan_b_manual_diversion"
+        if active_types:
+            reason += f" ({', '.join(active_types)} active)"
+    audit_data = {
+        "from_location": result["from_location"],
+        "target_name": target_name,
+        "target_coords": {"lat": target_lat, "lon": target_lon},
+        "distance_km": result["distance_km"],
+        "reason": reason,
+        "coordinate_status": coordinate_status,
+    }
+    if target_type == "alternative_route":
+        audit_data["route_index"] = route_index
     entry = runtime.append_audit_entry(
-        event_type="route_diverted",
+        event_type=event_type,
         shipment_id=shipment_id,
-        data={
-            "from_location": result["from_location"],
-            "target_name": target_name,
-            "target_coords": {"lat": target_lat, "lon": target_lon},
-            "distance_km": result["distance_km"],
-            "reason": reason,
-            "coordinate_status": coordinate_status,
-        },
+        data=audit_data,
     )
 
     return {
         "shipment_id": shipment_id,
         "diverted_to": target_name,
         "target_type": target_type,
+        "route_index": route_index,
         "distance_km": result["distance_km"],
         "duration_min": result["duration_min"],
         "coordinates": result["coordinates"],
