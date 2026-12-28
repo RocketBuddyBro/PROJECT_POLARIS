@@ -1,6 +1,6 @@
 # POLARIS Implementation Status
 
-**Last updated:** December 28, 2026 (Phase 4)
+**Last updated:** December 28, 2026 (Phase 4 + frontend dashboard)
 
 ## Current Status
 
@@ -118,13 +118,15 @@ demonstration, but it is not yet a production cloud platform.
 
 ### Dashboard
 
-- React and Vite dashboard
-- Leaflet route map
-- Live shipment telemetry over WebSocket
-- Live temperature, humidity, trust, and sequence display
-- Scenario controls
-- Alert list
-- Audit verification result
+- Modular React/Vite control-room dashboard with responsive dark theme
+- Leaflet route map colored by current risk level
+- Live WebSocket telemetry with reconnect indicators and alert polling/streaming
+- Rolling temperature chart with cargo safe-range band and humidity chart
+- Simulation start/stop, scenario controls, compressor/door state, and holdover countdown
+- Risk/recommendation and environmental panels with explicit optional-service fallbacks
+- Trust component breakdown with physical-plausibility warning support
+- Live alerts with acknowledgement and prominent audit-chain VALID/BROKEN state
+- Vitest component coverage and Playwright Chromium browser coverage
 
 ### Repository and deployment
 
@@ -172,16 +174,24 @@ visible in `/health` and `queue-status`); demo reset restores pristine
 state with a valid fresh audit chain; reroute-options serves live OSRM
 data with provenance.
 
+Frontend validation:
+
+```text
+npm ci                 passed
+npm run build          passed
+npm test               6 passed
+npm run test:e2e       1 passed
+npm audit               0 vulnerabilities
+```
+
 ## Remaining Work
 
 1. AWS/DynamoDB deployment adapters (only if deployment requires).
-2. Frontend component and end-to-end browser tests (UI teammate scope).
-3. Frontend consumption of the Phase 3/4 endpoints (contracts in
-   `docs/API_CONTRACTS.md`).
-4. Device-side signing keys (today the runtime is the signing relay).
-5. Optional: NASA POWER / NOAA SWPC as always-on runtime enrichment
+2. Frontend-to-live-backend browser integration coverage; current browser tests mock service responses.
+3. Device-side signing keys (today the runtime is the signing relay).
+4. Optional: NASA POWER / NOAA SWPC as always-on runtime enrichment
    (currently fetched on demand via `/api/environmental/route/{id}`).
-6. Optional: wire OSRM routing into the simulation loop's position
+5. Optional: wire OSRM routing into the simulation loop's position
    interpolation (client is available and consumed by reroute-options).
 
 ## Known Constraints
@@ -205,4 +215,6 @@ data with provenance.
 - The docker-compose/Dockerfile changes are inspection-verified (no Docker
   daemon in the dev environment); the CI workflow split is standard
   GitHub Actions syntax.
-- The dashboard build requires Node.js 20+ and has not been executed in this environment.
+- Risk assessments are unavailable until the first telemetry reading has been processed; the dashboard shows a local estimate in that interval.
+- Environmental data may be cached, stale, or fallback depending on external feed availability; the dashboard surfaces that provenance.
+- The production frontend build was verified with the current Vite 8 toolchain.

@@ -1,0 +1,328 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { requestJson, shipmentPath, websocketUrl } from "../services/api";
+import { useReconnectSocket } from "./useReconnectSocket";
+
+const HISTORY_LIMIT = 60;
+
+function sortReadings(readings) {
+  return [...readings].sort(
+    (left, right) => new Date(left.timestamp) - new Date(right.timestamp),
+  ).slice(-HISTORY_LIMIT);
+}
+
+function riskFallback(reading, safeRange) {
+  if (!reading || !safeRange) {
+    return { level: "UNKNOWN", score: null, factors: [], source: "fallback" };
+  }
+  const outside = reading.temperature < safeRange.min_temp || reading.temperature > safeRange.max_temp;
+  const score = outside ? Math.min(95, 55 + Math.abs(reading.temperature - (reading.temperature < safeRange.min_temp ? safeRange.min_temp : safeRange.max_temp)) * 8) : 8;
+  return {
+    level: outside ? (score >= 75 ? "HIGH" : "ELEVATED") : "LOW",
+    score: Math.round(score),
+    factors: outside ? ["Temperature is outside the cargo safe range"] : ["Temperature is currently within the cargo safe range"],
+    source: "local estimate",
+  };
+}
+
+function unwrapList(value) {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.recommendations)) return value.recommendations;
+  if (Array.isArray(value?.items)) return value.items;
+  if (typeof value?.recommended_action === "string") {
+    return [{
+      action: value.recommended_action,
+      source: "recommendation service",
+      rationale: value.cited_evidence?.length
+        ? `Evidence: ${value.cited_evidence.map((item) => item.id || item.category).join(", ")}`
+        : undefined,
+    }];
+  }
+  return value ? [value] : [];
+}
+
+export function useDashboard() {
+  const [shipments, setShipments] = useState([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [readings, setReadings] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [riskService, setRiskService] = useState(null);
+  const [recommendations, setRecommendations] = useState(null);
+  const [environmental, setEnvironmental] = useState(null);
+  const [auditStatus, setAuditStatus] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [alertError, setAlertError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [simulationRunning, setSimulationRunning] = useState(false);
+  const [auditBusy, setAuditBusy] = useState(false);
+  const [acknowledging, setAcknowledging] = useState("");
+  const [holdoverRemaining, setHoldoverRemaining] = useState(null);
+  const excursionStartedAt = useRef(null);
+  const currentReading = readings.at(-1) || null;
+  const shipment = useMemo(
+    () => shipments.find((item) => item.shipment_id === selectedId),
+    [shipments, selectedId],
+  );
+
+  const acceptReading = useCallback((reading) => {
+    if (reading?.shipment_id !== selectedId) return;
+    setReadings((current) => {
+      if (current.some((item) => item.reading_id === reading.reading_id)) return current;
+      return sortReadings([...current, reading]);
+    });
+  }, [selectedId]);
+
+  const acceptAlert = useCallback((payload) => {
+    if (payload?.type !== "new_alert" || !payload.data) return;
+    if (payload.data.shipment_id !== selectedId) return;
+    setAlerts((current) => [
+      payload.data,
+      ...current.filter((item) => item.alert_id !== payload.data.alert_id),
+    ]);
+  }, [selectedId]);
+
+  const telemetryStatus = useReconnectSocket(
+    selectedId ? websocketUrl(`/ws/shipments/${encodeURIComponent(selectedId)}`) : "",
+    (payload) => {
+      if (payload?.type === "sensor_update") acceptReading(payload.data);
+    },
+  );
+  const alertsSocketStatus = useReconnectSocket(websocketUrl("/ws/alerts"), acceptAlert);
+
+  useEffect(() => {
+    let active = true;
+    requestJson("/api/shipments")
+      .then((items) => {
+        if (!active) return;
+        setShipments(items);
+        setSelectedId((current) => current || items[0]?.shipment_id || "");
+        setError("");
+      })
+      .catch((cause) => {
+        if (active) setError(`Unable to load shipments: ${cause.message}`);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    let active = true;
+    setReadings([]);
+    setAlerts([]);
+    setRiskService(null);
+    setRecommendations(null);
+    setEnvironmental(null);
+    setAuditStatus(null);
+    setAlertError("");
+    setSimulationRunning(false);
+    excursionStartedAt.current = null;
+
+    const loadShipmentData = async () => {
+      const results = await Promise.allSettled([
+        requestJson(shipmentPath(selectedId, "/history?limit=100")),
+        requestJson(`/api/alerts?shipment_id=${encodeURIComponent(selectedId)}`),
+        requestJson(`${shipmentPath(selectedId, "/risk")}`),
+        requestJson(`${shipmentPath(selectedId, "/recommendations")}`),
+        requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
+      ]);
+      if (!active) return;
+      if (results[0].status === "fulfilled") {
+        const history = results[0].value?.readings || [];
+        setReadings(sortReadings(history));
+      }
+      if (results[1].status === "fulfilled") setAlerts(results[1].value || []);
+      else setAlertError("Unable to load alerts; retrying automatically.");
+      setRiskService(results[2].status === "fulfilled" ? results[2].value : null);
+      setRecommendations(results[3].status === "fulfilled" ? unwrapList(results[3].value) : null);
+      setEnvironmental(results[4].status === "fulfilled" ? results[4].value : null);
+    };
+
+    loadShipmentData();
+    const alertsTimer = window.setInterval(async () => {
+      try {
+        const latestAlerts = await requestJson(`/api/alerts?shipment_id=${encodeURIComponent(selectedId)}`);
+        if (active) {
+          setAlerts(latestAlerts || []);
+          setAlertError("");
+        }
+      } catch {
+        if (active) setAlertError("Unable to refresh alerts; the live stream may still update them.");
+      }
+    }, 12000);
+    const intelligenceTimer = window.setInterval(async () => {
+      const [riskResult, recommendationResult, environmentalResult] = await Promise.allSettled([
+        requestJson(shipmentPath(selectedId, "/risk")),
+        requestJson(shipmentPath(selectedId, "/recommendations")),
+        requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
+      ]);
+      if (!active) return;
+      setRiskService(riskResult.status === "fulfilled" ? riskResult.value : null);
+      setRecommendations(recommendationResult.status === "fulfilled" ? unwrapList(recommendationResult.value) : null);
+      setEnvironmental(environmentalResult.status === "fulfilled" ? environmentalResult.value : null);
+    }, 30000);
+
+    return () => {
+      active = false;
+      window.clearInterval(alertsTimer);
+      window.clearInterval(intelligenceTimer);
+    };
+  }, [selectedId]);
+
+  useEffect(() => {
+    const safeRange = shipment?.holdover_spec;
+    if (!currentReading || !safeRange) {
+      setHoldoverRemaining(null);
+      return undefined;
+    }
+    const outside = currentReading.temperature < safeRange.min_temp ||
+      currentReading.temperature > safeRange.max_temp;
+    if (!outside) {
+      excursionStartedAt.current = null;
+      setHoldoverRemaining(null);
+      return undefined;
+    }
+    if (excursionStartedAt.current === null) {
+      const lastInRangeIndex = readings.findLastIndex((item) =>
+        item.temperature >= safeRange.min_temp && item.temperature <= safeRange.max_temp,
+      );
+      const excursionReadings = readings.slice(lastInRangeIndex + 1);
+      const firstExcursion = excursionReadings.find((item) =>
+        item.temperature < safeRange.min_temp || item.temperature > safeRange.max_temp,
+      );
+      const historicalStart = firstExcursion?.timestamp
+        ? new Date(firstExcursion.timestamp).getTime()
+        : NaN;
+      excursionStartedAt.current = Number.isFinite(historicalStart) ? historicalStart : Date.now();
+    }
+    const updateRemaining = () => {
+      const elapsed = Math.floor((Date.now() - excursionStartedAt.current) / 1000);
+      setHoldoverRemaining(Math.max(0, safeRange.max_excursion_time - elapsed));
+    };
+    updateRemaining();
+    const timer = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(timer);
+  }, [currentReading, readings, shipment]);
+
+  const risk = useMemo(() => {
+    if (!riskService) return riskFallback(currentReading, shipment?.holdover_spec);
+    const rawScore = riskService.score ?? riskService.risk_score ?? null;
+    return {
+      ...riskService,
+      level: riskService.level || riskService.risk_level || riskService.overall_risk || "UNKNOWN",
+      score: riskService.score !== undefined
+        ? riskService.score
+        : rawScore === null
+          ? null
+          : Math.round(Number(rawScore) <= 1 ? Number(rawScore) * 100 : Number(rawScore)),
+      factors: riskService.factors || riskService.contributing_factors || [],
+      source: "risk service",
+    };
+  }, [riskService, currentReading, shipment]);
+
+  const displayedRecommendations = recommendations ?? (
+    risk.level === "UNKNOWN"
+      ? []
+      : [{
+          action: risk.level === "LOW"
+            ? "Continue monitoring; cargo is currently within its safe range."
+            : "Investigate the temperature excursion and consider rerouting to a verified cold depot.",
+          source: "local estimate",
+        }]
+  );
+
+  const runSimulationAction = useCallback(async (action, message) => {
+    if (!selectedId) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+      if (message === "Simulation started") setSimulationRunning(true);
+      if (message === "Simulation stopped") setSimulationRunning(false);
+      setNotice(message);
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setBusy(false);
+    }
+  }, [selectedId]);
+
+  const startSimulation = () => runSimulationAction(
+    () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
+    "Simulation started",
+  );
+  const stopSimulation = () => runSimulationAction(
+    () => requestJson(`/api/simulation/stop?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
+    "Simulation stopped",
+  );
+  const triggerScenario = (scenarioId) => runSimulationAction(
+    () => requestJson("/api/simulation/scenario", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ shipment_id: selectedId, scenario_id: scenarioId }),
+    }),
+    `${scenarioId.replaceAll("_", " ")} triggered`,
+  );
+
+  const acknowledgeAlert = async (alertId) => {
+    setAcknowledging(alertId);
+    setAlertError("");
+    try {
+      await requestJson(`/api/alerts/${encodeURIComponent(alertId)}/acknowledge`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acknowledged_by: "POLARIS operator" }),
+      });
+      setAlerts((current) => current.map((alert) =>
+        alert.alert_id === alertId
+          ? { ...alert, acknowledged: true, acknowledged_by: "POLARIS operator" }
+          : alert,
+      ));
+    } catch (cause) {
+      setAlertError(cause.message);
+    } finally {
+      setAcknowledging("");
+    }
+  };
+
+  const verifyAudit = async () => {
+    setAuditBusy(true);
+    setError("");
+    try {
+      setAuditStatus(await requestJson("/api/audit/verify"));
+    } catch (cause) {
+      setAuditStatus({ valid: false, entries_checked: 0, reason: cause.message, unavailable: true });
+    } finally {
+      setAuditBusy(false);
+    }
+  };
+
+  return {
+    shipments,
+    selectedId,
+    setSelectedId,
+    shipment,
+    readings,
+    reading: currentReading,
+    alerts,
+    risk,
+    recommendations: displayedRecommendations,
+    environmental,
+    auditStatus,
+    notice,
+    error,
+    alertError,
+    busy,
+    simulationRunning,
+    auditBusy,
+    acknowledging,
+    holdoverRemaining,
+    telemetryStatus,
+    alertsSocketStatus,
+    startSimulation,
+    stopSimulation,
+    triggerScenario,
+    acknowledgeAlert,
+    verifyAudit,
+  };
+}
