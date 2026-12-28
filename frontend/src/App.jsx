@@ -4,6 +4,7 @@ import { AuditCard } from "./components/AuditCard";
 import { AuthControl } from "./components/AuthControl";
 import { ControlBar } from "./components/ControlBar";
 import { EnvironmentalStrip } from "./components/EnvironmentalStrip";
+import { JourneyProgress } from "./components/JourneyProgress";
 import { RiskPanel } from "./components/RiskPanel";
 import { ShipmentMap } from "./components/ShipmentMap";
 import { TelemetryCharts } from "./components/TelemetryCharts";
@@ -212,6 +213,14 @@ export default function App() {
           divertOptions={dashboard.nearbyDepots}
           routeOptions={dashboard.routeOptions}
           onRoutePreviewChange={setRoutePreviewIndex}
+        />
+
+        <JourneyProgress
+          shipment={dashboard.shipment}
+          reading={dashboard.reading}
+          reroute={dashboard.rerouteOptions}
+          diversion={dashboard.diversion}
+          routeOverride={dashboard.routeOverride}
         />
 
         <EnvironmentalStrip data={dashboard.environmental} />
