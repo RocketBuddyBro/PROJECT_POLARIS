@@ -44,6 +44,16 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); out
 .connection-disconnected i { background: var(--red); }
 
 .panel { background: linear-gradient(145deg, rgba(20, 31, 47, 0.98), rgba(15, 24, 37, 0.98)); border: 1px solid var(--border); border-radius: 13px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18); }
+.journey-progress { position: relative; overflow: hidden; padding: 16px 18px; margin: 0 0 16px; border-color: rgba(85, 201, 239, 0.28); background: radial-gradient(ellipse at 8% 0%, rgba(85, 201, 239, 0.1), transparent 45%), linear-gradient(145deg, rgba(20, 31, 47, 0.98), rgba(15, 24, 37, 0.98)); }
+.journey-progress-heading, .journey-distance, .journey-locations { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.journey-progress-heading h2 { margin: 4px 0 0; color: #eaf3fc; font-size: 0.95rem; }
+.journey-progress-heading > strong { color: var(--cyan); font: 800 1.1rem ui-monospace, "Cascadia Code", Consolas, monospace; text-shadow: 0 0 18px rgba(85, 201, 239, 0.3); }
+.journey-progress-bar { display: block; width: 100%; height: 13px; margin: 15px 0 9px; overflow: hidden; appearance: none; border: 1px solid rgba(119, 151, 181, 0.22); border-radius: 999px; background: #0a1320; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45); }
+.journey-progress-bar::-webkit-progress-bar { border-radius: 999px; background: #0a1320; }
+.journey-progress-bar::-webkit-progress-value { border-radius: 999px; background: linear-gradient(90deg, #248fc2, #55c9ef 62%, #73e5c1); box-shadow: 0 0 12px rgba(85, 201, 239, 0.58); transition: width 450ms ease; }
+.journey-progress-bar::-moz-progress-bar { border-radius: 999px; background: linear-gradient(90deg, #248fc2, #55c9ef 62%, #73e5c1); }
+.journey-distance { color: #b7c9dc; font: 600 0.68rem ui-monospace, "Cascadia Code", Consolas, monospace; }
+.journey-locations { margin-top: 8px; color: var(--dim); font-size: 0.66rem; }
 .notice { margin: 0 0 14px; padding: 11px 14px; color: #b7dff0; background: #102638; border: 1px solid #245069; border-radius: 9px; font-size: 0.84rem; }
 .notice-error, .inline-error { color: #ffadb6; background: #351c26; border-color: #73313c; }
 .control-bar { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; padding: 15px; margin-bottom: 15px; }
