@@ -34,6 +34,17 @@ function riskFallback(reading, safeRange) {
   };
 }
 
+function distanceKm(from, to) {
+  const radians = (degrees) => (degrees * Math.PI) / 180;
+  const latDelta = radians(to.lat - from.lat);
+  const lonDelta = radians(to.lon - from.lon);
+  const latFrom = radians(from.lat);
+  const latTo = radians(to.lat);
+  const haversine = Math.sin(latDelta / 2) ** 2 +
+    Math.cos(latFrom) * Math.cos(latTo) * Math.sin(lonDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
 function unwrapList(value) {
   if (Array.isArray(value)) return value;
   if (Array.isArray(value?.recommendations)) return value.recommendations;
@@ -72,6 +83,8 @@ export function useDashboard() {
   const [routeOverride, setRouteOverride] = useState(null);
   const [rerouteBusy, setRerouteBusy] = useState(false);
   const [auditStatus, setAuditStatus] = useState(null);
+  const [arrivalNotice, setArrivalNotice] = useState(null);
+  const [journeySpeed, setJourneySpeed] = useState(1);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [alertError, setAlertError] = useState("");
@@ -94,11 +107,33 @@ export function useDashboard() {
   // the selected shipment id does not change.
   const [dataEpoch, setDataEpoch] = useState(0);
   const excursionStartedAt = useRef(null);
+  const arrivalNotified = useRef(new Set());
   const currentReading = readings.at(-1) || null;
   const shipment = useMemo(
     () => shipments.find((item) => item.shipment_id === selectedId),
     [shipments, selectedId],
   );
+
+  useEffect(() => {
+    const location = currentReading?.location;
+    const destination = shipment?.destination;
+    if (
+      !shipment ||
+      currentReading?.shipment_id !== selectedId ||
+      !wsTelemetrySeen ||
+      !location ||
+      !destination ||
+      arrivalNotified.current.has(selectedId)
+    ) return;
+    if (distanceKm(location, destination) <= 0.05) {
+      arrivalNotified.current.add(selectedId);
+      setArrivalNotice({
+        shipmentId: selectedId,
+        destination: destination.name || "destination",
+        timestamp: currentReading.timestamp,
+      });
+    }
+  }, [currentReading, selectedId, shipment, wsTelemetrySeen]);
 
   const acceptReading = useCallback((reading) => {
     if (reading?.shipment_id !== selectedId) return;
@@ -388,25 +423,49 @@ export function useDashboard() {
       await action();
       if (running !== undefined) setSimulationRunning(running);
       setNotice(message);
+      return true;
     } catch (cause) {
       recordAuthFailure(cause);
       setError(authFailureText(cause));
+      return false;
     } finally {
       setBusy(false);
     }
   }, [selectedId, recordAuthFailure, authFailureText]);
 
-  const startSimulation = () => {
+  const startSimulation = async () => {
     // A fresh start rebuilds the original route server-side; any stale
     // diversion override must not survive into the new run.
     setDiversion(null);
     setRouteOverride(null);
-    return runSimulationAction(
+    const started = await runSimulationAction(
       () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
       "Simulation started",
       true,
     );
+    if (started) {
+      // A fresh run starts at the origin. Drop the completed run's history so
+      // the progress bar and map immediately reflect the new journey.
+      setReadings([]);
+      arrivalNotified.current.delete(selectedId);
+      setArrivalNotice(null);
+    }
   };
+  const fastForwardJourney = () => runSimulationAction(
+    async () => {
+      const result = await requestJson(`/api/simulation/fast-forward?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" });
+      if (shipment?.destination) {
+        arrivalNotified.current.add(selectedId);
+        setArrivalNotice({
+          shipmentId: selectedId,
+          destination: shipment.destination.name || "destination",
+          timestamp: new Date().toISOString(),
+        });
+      }
+      return result;
+    },
+    "Demo journey fast-forwarded to destination",
+  );
   const stopSimulation = () => {
     setDiversion(null);
     setRouteOverride(null);
@@ -563,6 +622,8 @@ export function useDashboard() {
     setNotice("");
     try {
       const result = await performReset();
+      arrivalNotified.current.clear();
+      setArrivalNotice(null);
       const seeded = Number(result?.shipments_seeded);
       setNotice(Number.isFinite(seeded)
         ? `Demo reset — ${seeded} shipments seeded`
@@ -608,6 +669,20 @@ export function useDashboard() {
     }
   };
 
+  const dismissArrivalNotice = useCallback(() => setArrivalNotice(null), []);
+
+  const updateJourneySpeed = useCallback(async (nextSpeed) => {
+    const clamped = Math.max(1, Math.min(1000, Math.round(Number(nextSpeed) || 1)));
+    setJourneySpeed(clamped);
+    try {
+      await requestJson(`/api/simulation/speed?multiplier=${clamped}`, { method: "POST" });
+      setNotice(`Demo journey speed set to ${clamped}×`);
+    } catch (cause) {
+      recordAuthFailure(cause);
+      setError(authFailureText(cause));
+    }
+  }, [recordAuthFailure, authFailureText]);
+
   return {
     shipments,
     selectedId,
@@ -626,6 +701,10 @@ export function useDashboard() {
     nearbyDepots,
     routeOverride,
     auditStatus,
+    arrivalNotice,
+    dismissArrivalNotice,
+    journeySpeed,
+    updateJourneySpeed,
     notice,
     error,
     alertError,
@@ -639,6 +718,7 @@ export function useDashboard() {
     telemetryStatus,
     alertsSocketStatus,
     startSimulation,
+    fastForwardJourney,
     stopSimulation,
     triggerScenario,
     divertToDepot,

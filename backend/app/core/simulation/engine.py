@@ -86,6 +86,7 @@ class SimulationEngine:
         self.thermal_model = thermal_model or ThermalModel()
         self.update_interval = update_interval
         self.time_step = time_step
+        self.speed_multiplier = 1.0
         
         # Active simulations
         self.simulations: Dict[str, SimulationState] = {}
@@ -174,6 +175,17 @@ class SimulationEngine:
     def get_simulation(self, shipment_id: str) -> Optional[SimulationState]:
         """Get simulation state for a shipment."""
         return self.simulations.get(shipment_id)
+
+    def fast_forward_simulation(self, shipment_id: str) -> Optional[SimulationState]:
+        """Move an active demo simulation to its route destination."""
+        state = self.simulations.get(shipment_id)
+        if state is None:
+            return None
+
+        state.elapsed_time = max(state.elapsed_time, 36000)
+        state.route_progress = 1.0
+        state.location = self._interpolate_location(shipment_id, state.route_progress)
+        return state
     
     def list_simulations(self) -> List[str]:
         """List all active simulation IDs."""
@@ -283,20 +295,10 @@ class SimulationEngine:
             state.door_state
         )
         
-        # Update route progress (simplified - linear interpolation)
-        # In a real implementation, this would use actual route distance and speed
-        if state.diversion is not None:
-            # Plan B diversion: progress continues from the diversion anchor
-            # (the truck keeps its exact position on the spliced polyline and
-            # the remaining journey plays out at the same wall-clock rate).
-            anchor = state.diversion
-            state.route_progress = min(
-                1.0,
-                anchor["progress"]
-                + (state.elapsed_time - anchor["elapsed_time"]) / 36000,
-            )
-        else:
-            state.route_progress = min(1.0, state.elapsed_time / 36000)  # Assume 10-hour journey
+        # Update route progress incrementally so changing the demo speed
+        # multiplier accelerates smoothly without jumping the truck position.
+        progress_step = (self.update_interval * self.speed_multiplier) / 36000.0
+        state.route_progress = min(1.0, state.route_progress + progress_step)
         
         # Update location based on route progress
         state.location = self._interpolate_location(state.shipment_id, state.route_progress)
@@ -659,6 +661,7 @@ class SimulationEngine:
             location=state.location or Location(lat=0, lon=0),
             sequence_number=state.sequence_number,
             trust_score=20 if tampered or state.tamper_active else 100,
+            route_progress=state.route_progress,
         )
         
         return reading

@@ -19,6 +19,35 @@ Conventions:
 
 ## Phase 4 — New endpoints
 
+### `POST /api/simulation/fast-forward?shipment_id={id}`
+
+Demo-only control that moves an active shipment simulation to the end of
+its route so the delivery confirmation can be rehearsed without waiting
+for the full journey. Requires `DEMO_MODE=true`; when `AUTH_ENABLED=true`,
+the caller must have the `operator` role or higher.
+
+Response `200`:
+
+```json
+{
+  "status": "arriving",
+  "shipment_id": "VAC-CHN-BLR-001",
+  "route_progress": 1.0,
+  "message": "Demo journey fast-forwarded to the destination"
+}
+```
+
+- `409` if the shipment simulation has not been started.
+- `404` for an unknown shipment.
+- The fast-forward action is written to the audit chain.
+
+### Telemetry `route_progress`
+
+New sensor readings include `route_progress`, a number from `0.0` to
+`1.0` representing the fraction of route distance completed. Existing
+readings may omit it. The dashboard uses this field and the route distance
+to represent route completion and confirm arrival alongside GPS position.
+
 ### `GET /api/shipments/{id}/queue-status`
 
 Offline-queue status (signal-loss buffering). Safe to poll every second
@@ -113,6 +142,7 @@ Header: `Authorization: Bearer <token>`. Response `200`:
   UI code and tests never break. Login/me still work.
 - `AUTH_ENABLED=true`: control endpoints require a bearer token + role:
   - `operator+`: `POST /api/simulation/start`, `.../stop`, `.../scenario`,
+    `.../fast-forward` (requires `DEMO_MODE=true`),
     `POST /api/alerts/{id}/acknowledge`, `POST /api/shipments`
   - `admin`: `POST /api/demo/reset`
   - `401` missing/invalid token, `403` insufficient role.

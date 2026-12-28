@@ -417,10 +417,17 @@ body {
 }
 
 .truck-marker {
+  display: grid;
+  place-items: center;
+  min-width: 58px;
+  min-height: 30px;
   color: #ffffff;
   background: #176b53;
+  border: 3px solid #ffffff;
+  border-radius: 8px;
   border-color: #ffffff;
-  box-shadow: 0 2px 8px rgba(23, 45, 59, 0.24);
+  box-shadow: 0 2px 8px rgba(23, 45, 59, 0.55), 0 0 0 2px #176b53;
+  font: 800 0.57rem ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 
 .state-pill, .count-badge {
@@ -1840,6 +1847,281 @@ body {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
+}
+
+.status-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 10, 18, 0.62);
+}
+
+.status-modal {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 22px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+}
+
+.status-modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.status-modal h2 {
+  margin: 0;
+  color: var(--ui-heading);
+  font-size: 1.15rem;
+}
+
+.status-modal-copy {
+  margin: 14px 0;
+  color: var(--ui-muted);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.audit-result {
+  padding: 12px;
+  color: var(--ui-text);
+  background: var(--ui-surface-alt);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.audit-celebration {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  color: var(--ui-success-text);
+  background: var(--ui-success-bg);
+  border: 1px solid var(--ui-success-border);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.audit-verified-banner {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.audit-verified-sub {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.audit-modal-verified {
+  position: relative;
+  z-index: 2;
+  animation: audit-modal-pop 0.35s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+.audit-cracker-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cracker-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.cracker-burst-left {
+  top: 28%;
+  left: 22%;
+}
+
+.cracker-burst-center {
+  top: 18%;
+  left: 50%;
+}
+
+.cracker-burst-right {
+  top: 28%;
+  left: 78%;
+}
+
+.cracker-particle {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--cracker-color);
+  box-shadow: 0 0 10px var(--cracker-color);
+  opacity: 0;
+  transform: rotate(var(--cracker-angle)) translateY(0) scale(0.4);
+  animation: cracker-shoot 1.15s cubic-bezier(0.16, 0.84, 0.32, 1) var(--cracker-delay) both;
+}
+
+.cracker-burst-center .cracker-particle {
+  animation-delay: calc(var(--cracker-delay) + 0.14s);
+}
+
+.cracker-burst-right .cracker-particle {
+  animation-delay: calc(var(--cracker-delay) + 0.28s);
+}
+
+@keyframes cracker-shoot {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--cracker-angle)) translateY(0) scale(0.35);
+  }
+  18% {
+    opacity: 1;
+    transform: rotate(var(--cracker-angle)) translateY(calc(var(--cracker-distance) * -0.45)) scale(1.15);
+  }
+  65% {
+    opacity: 1;
+    transform: rotate(var(--cracker-angle)) translateY(calc(var(--cracker-distance) * -1)) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--cracker-angle)) translateY(calc(var(--cracker-distance) * -1.18)) scale(0.25);
+  }
+}
+
+@keyframes audit-modal-pop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audit-cracker-stage {
+    display: none;
+  }
+
+  .audit-modal-verified {
+    animation: none;
+  }
+}
+
+.status-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.arrival-modal {
+  text-align: center;
+  border-color: var(--ui-success-border);
+}
+
+.arrival-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 18px auto 12px;
+  color: var(--ui-success-text);
+  background: var(--ui-success-bg);
+  border: 1px solid var(--ui-success-border);
+  border-radius: 50%;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.arrival-modal .status-modal-copy {
+  margin-bottom: 20px;
+}
+
+.arrival-modal .status-modal-copy strong {
+  color: var(--ui-heading);
+}
+
+.arrival-mark-burst {
+  box-shadow: 0 0 0 0 rgba(56, 239, 125, 0.5);
+  animation: arrival-pulse 1.4s ease-out infinite;
+}
+
+.arrival-banner {
+  margin: 10px 0 4px;
+  padding: 8px 12px;
+  color: var(--ui-success-text);
+  background: var(--ui-success-bg);
+  border: 1px solid var(--ui-success-border);
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.speed-control {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+  padding: 5px 10px;
+  background: var(--ui-surface-alt);
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+}
+
+.speed-control-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ui-muted);
+  font: 700 0.62rem ui-monospace, "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.06em;
+}
+
+.speed-control-label strong {
+  color: var(--ui-heading);
+  font-size: 0.7rem;
+}
+
+.speed-control input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent, #22c55e);
+  cursor: pointer;
+}
+
+@keyframes arrival-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(56, 239, 125, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 18px rgba(56, 239, 125, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 239, 125, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrival-mark-burst {
+    animation: none;
+  }
 }
 
 /* Pass 4 (additive): demo reset control, right-aligned within the existing

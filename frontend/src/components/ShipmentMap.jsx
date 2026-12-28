@@ -105,6 +105,35 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
       ? overridePositions
       : basePositions;
 
+  // Trim the travelled portion behind the truck so the highlighted route only
+  // extends forward from the live truck position to the destination.
+  const activeRoutePositions = useMemo(() => {
+    const truckLat = Number(reading?.location?.lat);
+    const truckLon = Number(reading?.location?.lon);
+    if (
+      currentPositions.length < 2 ||
+      reading?.location?.lat == null ||
+      reading?.location?.lon == null ||
+      !Number.isFinite(truckLat) ||
+      !Number.isFinite(truckLon)
+    ) {
+      return currentPositions;
+    }
+    let nearestIdx = 0;
+    let nearestDist = Infinity;
+    for (let i = 0; i < currentPositions.length; i += 1) {
+      const dLat = currentPositions[i][0] - truckLat;
+      const dLon = currentPositions[i][1] - truckLon;
+      const dist = dLat * dLat + dLon * dLon;
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearestIdx = i;
+      }
+    }
+    const tail = currentPositions.slice(nearestIdx + 1);
+    return tail.length > 0 ? [[truckLat, truckLon], ...tail] : [];
+  }, [currentPositions, reading?.location?.lat, reading?.location?.lon]);
+
   const alternatives = Array.isArray(reroute?.alternatives) ? reroute.alternatives : [];
   const source = reroute?.provenance?.source
     ? String(reroute.provenance.source).toLowerCase()
@@ -145,9 +174,9 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
           attribution="&copy; OpenStreetMap contributors"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        {currentPositions.length > 1 && (
+        {activeRoutePositions.length > 1 && (
           <Polyline
-            positions={currentPositions}
+            positions={activeRoutePositions}
             pathOptions={diversionActive
               ? { color: DIVERSION_COLOR, weight: 5, opacity: 0.95 }
               : overrideActive
@@ -228,9 +257,15 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
             </Popup>
           </Marker>
         )}
-        {reading?.location && (
-          <Marker position={[reading.location.lat, reading.location.lon]} icon={truckIcon}>
-            <Popup>Live truck position</Popup>
+        {(reading?.location || shipment?.origin) && (
+          <Marker
+            position={[
+              reading?.location?.lat ?? shipment.origin.lat,
+              reading?.location?.lon ?? shipment.origin.lon,
+            ]}
+            icon={truckIcon}
+          >
+            <Popup>{reading?.location ? "Live truck position" : "Truck at journey origin"}</Popup>
           </Marker>
         )}
       </MapContainer>

@@ -11,7 +11,10 @@ const shipment = {
   holdover_spec: { min_temp: 2, max_temp: 8, max_excursion_time: 3600 },
 };
 
+let sendShipmentReading;
+
 test.beforeEach(async ({ page }) => {
+  sendShipmentReading = undefined;
   await page.route("**/api/shipments", (route) =>
     route.fulfill({ json: [shipment] }),
   );
@@ -48,6 +51,16 @@ test.beforeEach(async ({ page }) => {
   );
   await page.route("**/api/simulation/start**", (route) =>
     route.fulfill({ json: { status: "started" } }),
+  );
+  await page.route("**/api/simulation/fast-forward**", (route) =>
+    route.fulfill({
+      json: {
+        status: "arriving",
+        shipment_id: shipment.shipment_id,
+        route_progress: 1,
+        message: "Demo journey fast-forwarded to the destination",
+      },
+    }),
   );
   await page.route("**/api/simulation/stop**", (route) =>
     route.fulfill({ json: { status: "stopped" } }),
@@ -136,6 +149,10 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/shipments/*/recommendations", (route) => route.abort());
   await page.route("**/api/environmental/**", (route) => route.abort());
   await page.routeWebSocket("**/ws/shipments/**", (socket) => {
+    sendShipmentReading = (reading) => socket.send(JSON.stringify({
+      type: "sensor_update",
+      data: reading,
+    }));
     setTimeout(() => socket.send(JSON.stringify({
       type: "sensor_update",
       data: {
@@ -148,6 +165,7 @@ test.beforeEach(async ({ page }) => {
         door_state: "closed",
         trust_score: 95,
         sequence_number: 2,
+        route_progress: 0.1,
         location: { lat: 13.0, lon: 80.0 },
       },
     })), 100);
@@ -182,8 +200,43 @@ test("shows shipments and core controls", async ({ page }) => {
   await expect(page.getByText("Simulation stopped")).toBeVisible();
 
   await page.getByRole("button", { name: "Verify audit chain" }).click();
-  await expect(page.getByText("VALID")).toBeVisible();
-  await expect(page.getByText("12 entries checked")).toBeVisible();
+  const auditDialog = page.getByRole("dialog", { name: "Audit integrity" });
+  await expect(auditDialog).toBeVisible();
+  await expect(auditDialog.getByText("VALID", { exact: true })).toBeVisible();
+  await expect(auditDialog.getByText(/^12 entries checked/)).toBeVisible();
+  await expect(auditDialog.getByText(/After checking, it is valid!/)).toBeVisible();
+});
+
+test("fast-forwards the journey and confirms successful delivery", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Shipment" }))
+    .toHaveValue(shipment.shipment_id);
+  await expect.poll(() => typeof sendShipmentReading).toBe("function");
+
+  await page.getByRole("button", { name: "Start simulation" }).click();
+  await expect(page.getByRole("button", { name: "Fast-forward to destination" })).toBeEnabled();
+  await page.getByRole("button", { name: "Fast-forward to destination" }).click();
+  await expect(page.getByText("Demo journey fast-forwarded to destination")).toBeVisible();
+
+  sendShipmentReading({
+    reading_id: "e2e-arrival-reading",
+    shipment_id: shipment.shipment_id,
+    timestamp: new Date().toISOString(),
+    temperature: 4.2,
+    humidity: 65,
+    compressor_status: "working",
+    door_state: "closed",
+    trust_score: 96,
+    sequence_number: 3,
+    route_progress: 1,
+    location: shipment.destination,
+  });
+
+  const arrivalDialog = page.getByRole("dialog", { name: "Destination reached" });
+  await expect(arrivalDialog).toBeVisible();
+  await expect(arrivalDialog.getByText(/successfully reached Bengaluru/)).toBeVisible();
+  await arrivalDialog.getByRole("button", { name: "Continue monitoring" }).click();
+  await expect(arrivalDialog).not.toBeVisible();
 });
 
 test("signs in through the auth dialog and shows the role chip", async ({ page }) => {

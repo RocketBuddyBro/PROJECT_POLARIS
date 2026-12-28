@@ -34,6 +34,9 @@ class SensorReading(BaseModel):
     signature: Optional[str] = Field(None, description="HMAC signature")
     trust_score: Optional[int] = Field(None, ge=0, le=100, description="Trust score (0-100)")
     sequence_number: Optional[int] = Field(None, description="Sequence number for replay detection")
+    route_progress: Optional[float] = Field(
+        None, ge=0, le=1, description="Fraction of the route distance completed"
+    )
     
     class Config:
         json_schema_extra = {

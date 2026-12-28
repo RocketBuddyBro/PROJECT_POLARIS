@@ -42,3 +42,57 @@ def test_control_routes_start_simulation_and_trigger_scenario(tmp_path, monkeypa
         audit = client.get("/api/audit/verify")
         assert audit.status_code == 200
         assert audit.json()["valid"] is True
+
+
+def test_demo_fast_forward_moves_active_simulation_to_destination(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        f"sqlite:///{tmp_path / 'fast-forward.db'}",
+    )
+    monkeypatch.setattr(settings, "demo_mode", True)
+
+    with TestClient(app) as client:
+        shipment_id = "VAC-CHN-BLR-001"
+        not_started = client.post(
+            "/api/simulation/fast-forward",
+            params={"shipment_id": shipment_id},
+        )
+        assert not_started.status_code == 409
+
+        started = client.post(
+            "/api/simulation/start",
+            params={"shipment_id": shipment_id},
+        )
+        assert started.status_code == 200
+
+        result = client.post(
+            "/api/simulation/fast-forward",
+            params={"shipment_id": shipment_id},
+        )
+        assert result.status_code == 200
+        assert result.json()["route_progress"] == 1.0
+
+        state = app.state.runtime.engine.get_simulation(shipment_id)
+        destination = app.state.runtime.get_shipment(shipment_id).destination
+        assert state.route_progress == 1.0
+        assert state.location.lat == destination.lat
+        assert state.location.lon == destination.lon
+
+
+def test_demo_fast_forward_is_disabled_outside_demo_mode(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        f"sqlite:///{tmp_path / 'fast-forward-disabled.db'}",
+    )
+    monkeypatch.setattr(settings, "demo_mode", False)
+
+    with TestClient(app) as client:
+        result = client.post(
+            "/api/simulation/fast-forward",
+            params={"shipment_id": "VAC-CHN-BLR-001"},
+        )
+
+    assert result.status_code == 403
+    assert result.json()["detail"] == "Fast-forward requires DEMO_MODE=true"

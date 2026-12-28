@@ -136,18 +136,73 @@ export default function App() {
           {dashboard.error && !shipmentServiceUnavailable && <div className="notice notice-error" role="alert">{dashboard.error}</div>}
         {dashboard.notice && <div className="notice" role="status">{dashboard.notice}</div>}
 
+          {dashboard.arrivalNotice?.shipmentId === dashboard.selectedId && (
+            <div className="status-overlay">
+              <div className="audit-cracker-stage" aria-hidden="true">
+                {[
+                  { id: "left", className: "cracker-burst cracker-burst-left" },
+                  { id: "center", className: "cracker-burst cracker-burst-center" },
+                  { id: "right", className: "cracker-burst cracker-burst-right" },
+                ].map((burst) => (
+                  <div key={burst.id} className={burst.className}>
+                    {Array.from({ length: 16 }, (_, index) => {
+                      const colors = ["#ff5f6d", "#ffc371", "#38ef7d", "#4facfe", "#f093fb", "#ffe66d", "#ff8c42", "#00f5d4"];
+                      return (
+                        <span
+                          key={index}
+                          className="cracker-particle"
+                          style={{
+                            "--cracker-angle": `${(360 / 16) * index}deg`,
+                            "--cracker-distance": `${index % 2 === 0 ? 125 : 88}px`,
+                            "--cracker-color": colors[(index + burst.id.length) % colors.length],
+                            "--cracker-delay": `${(index % 4) * 0.04}s`,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+              <section
+                className="status-modal arrival-modal audit-modal-verified"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="arrival-dialog-title"
+              >
+                <p className="eyebrow">DELIVERY CONFIRMATION</p>
+                <div className="arrival-mark arrival-mark-burst" aria-hidden="true">✓</div>
+                <h2 id="arrival-dialog-title">Destination reached</h2>
+                <p className="arrival-banner">It has reached the destination successfully!</p>
+                <p className="status-modal-copy">
+                  Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong> has
+                  successfully reached {dashboard.arrivalNotice.destination}.
+                </p>
+                <button
+                  className="button button-primary"
+                  onClick={dashboard.dismissArrivalNotice}
+                >
+                  Continue monitoring
+                </button>
+              </section>
+            </div>
+          )}
+
         <ControlBar
           shipments={dashboard.shipments}
           selectedId={dashboard.selectedId}
           onSelect={dashboard.setSelectedId}
           onStart={dashboard.startSimulation}
+          onFastForward={dashboard.fastForwardJourney}
           onStop={dashboard.stopSimulation}
+          onSpeedChange={dashboard.updateJourneySpeed}
+          journeySpeed={dashboard.journeySpeed}
           onScenario={dashboard.triggerScenario}
           onReset={dashboard.resetDemo}
           onDivert={dashboard.divertToDepot}
           onRestoreRoute={dashboard.restoreRoute}
           onApplyRoute={dashboard.applyRoute}
           simulationRunning={dashboard.simulationRunning}
+          journeyComplete={dashboard.telemetryLive && dashboard.reading?.route_progress >= 1}
           telemetryLive={dashboard.telemetryLive}
           busy={dashboard.busy}
           resetBusy={dashboard.resetBusy}
