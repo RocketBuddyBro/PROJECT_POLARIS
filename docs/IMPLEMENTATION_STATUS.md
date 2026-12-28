@@ -1,12 +1,14 @@
 # POLARIS Implementation Status
 
-**Last updated:** December 28, 2026 (Phase 3)
+**Last updated:** December 28, 2026 (Phase 4)
 
 ## Current Status
 
-The repository now contains a working backend/demo integration, a React 2D dashboard, and the Phase 3
-backend intelligence / external-feed / security-trust layer. The implemented slice is suitable for a
-local end-to-end demonstration, but it is not yet a production cloud platform.
+The repository now contains a working backend/demo integration, a React 2D dashboard, the Phase 3
+backend intelligence / external-feed / security-trust layer, and the Phase 4 resilience / auth /
+demo-reliability layer (offline queue with reconnect reconciliation, RBAC, rerouting intelligence,
+demo hardening, deployment fixes). The implemented slice is suitable for a local end-to-end
+demonstration, but it is not yet a production cloud platform.
 
 ## Implemented
 
@@ -19,7 +21,8 @@ local end-to-end demonstration, but it is not yet a production cloud platform.
 - Real start, stop, and scenario-trigger API behavior
 - Telemetry callback connected to WebSocket broadcasting
 - Shipment, reading, alert, and audit persistence through SQLite
-- Demo shipment seeding from `data/demo_shipments.json`
+- Demo shipment seeding from `data/demo_shipments.json` plus the additive
+  `data/demo_shipments_extra.json` (produce, Mumbai→Delhi via Indore)
 
 ### External feeds (`backend/app/core/external/`) — Phase 3
 
@@ -68,6 +71,39 @@ local end-to-end demonstration, but it is not yet a production cloud platform.
 - `GET /api/environmental/route/{id}` — route weather + space weather + risk
   (on-demand fetch, cached, graceful fallback; provenance always included)
 
+### Resilience, auth & demo ops — Phase 4
+
+- **Offline queue + reconnect reconciliation** (`runtime.py`, `db/storage.py`):
+  readings during signal loss are still processed/persisted/assessed but
+  buffered in an additive `offline_queue` table instead of broadcast live
+  (audit: `telemetry_queued_offline`); on recovery the queue flushes in
+  sequence order, reconciled against the replay detector
+  (`is_sequence_accepted`), with `telemetry_flushed` counts audited.
+  New: `GET /api/shipments/{id}/queue-status`; `/health` enriched with
+  uptime, queue depth, active simulations, per-shipment telemetry age.
+- **Auth/RBAC** (`core/auth/`, `api/routes/auth.py`): zero-dependency
+  HS256 JWT-compatible tokens (stdlib `hmac`/`hashlib`/`base64`) and
+  PBKDF2-hashed demo accounts (viewer/operator/admin). `AUTH_ENABLED`
+  defaults to false (demo-safe); when enabled, control endpoints enforce
+  bearer tokens + role hierarchy (operator+: simulation/scenario/alert-ack/
+  shipment-create; admin: demo reset). Reads and WebSockets stay open.
+  New: `POST /api/auth/login`, `GET /api/auth/me`.
+- **Rerouting intelligence**: `GET /api/shipments/{id}/reroute-options`
+  (current vs OSRM alternatives with distance/time deltas, GeoJSON
+  coordinates, provenance; great-circle fallback offline). The engine
+  appends a reroute decision point to recommendations at high/critical risk.
+- **Demo hardening**: `POST /api/demo/reset` (DEMO_MODE-gated, destructive:
+  stop sims, wipe runtime tables, re-seed, fresh audit chain);
+  `docs/demo_script.md` judge narrative rehearsed by the E2E suite.
+- **E2E scenario harness** (`tests/test_scenarios_e2e.py`): drives all five
+  real demo scenarios through the full pipeline with a fast pumped loop —
+  doubles as the automated demo rehearsal.
+- **Deployment**: docker-compose env passthrough + backend healthcheck +
+  `service_healthy` gating; fixed `backend.Dockerfile` package-copy bug
+  (`COPY backend/app ./app` flattened the package, breaking
+  `uvicorn app.main:app`); CI split into separate `backend-tests` and
+  `frontend-build` jobs so WIP frontend breaks can't mask backend results.
+
 ### Trust and alerting
 
 - Tampered-reading generation with low trust score
@@ -102,7 +138,7 @@ local end-to-end demonstration, but it is not yet a production cloud platform.
 The complete backend test suite currently reports:
 
 ```text
-150 passed
+196 passed
 ```
 
 The suite covers:
@@ -119,17 +155,34 @@ The suite covers:
 - Intelligence engine correlation and evidence citation
 - Security integration: signing at the relay, replay rejection, and the
   valid-HMAC-but-physics-contradiction tamper invariant
-- New REST endpoints (risk, recommendations, environmental route)
+- Phase 3 REST endpoints (risk, recommendations, environmental route)
+- WebSocket envelope compatibility + signed telemetry over the wire
+- Phase 4: offline queue buffering, flush ordering, replay-detector
+  reconciliation, queue-status endpoint, enriched health
+- Phase 4: E2E harness driving all five demo scenarios (effects apply,
+  expire, and reset cleanly; tamper invariant; signal-loss beat)
+- Phase 4: token round-trip/expiry/tamper rejection, PBKDF2 users,
+  login/me, AUTH_ENABLED flag semantics (open vs enforced), role hierarchy
+- Phase 4: reroute options with mocked OSRM + graceful fallback, engine
+  reroute decision point; demo seeding, gated reset, admin-only reset
+
+Live smoke verification (port 8001, isolated DB): all Phase 4 endpoints
+return correct statuses; signal-loss beat buffers readings (queue depth
+visible in `/health` and `queue-status`); demo reset restores pristine
+state with a valid fresh audit chain; reroute-options serves live OSRM
+data with provenance.
 
 ## Remaining Work
 
-1. JWT authentication and role-based access control.
-2. Add a real offline queue and reconnect reconciliation flow.
-3. Add full AWS/DynamoDB deployment adapters.
-4. Add frontend component and end-to-end browser tests (UI teammate scope).
-5. Frontend consumption of the new risk/recommendation/environmental endpoints.
-6. Optional: NASA POWER / NOAA SWPC as always-on runtime enrichment
+1. AWS/DynamoDB deployment adapters (only if deployment requires).
+2. Frontend component and end-to-end browser tests (UI teammate scope).
+3. Frontend consumption of the Phase 3/4 endpoints (contracts in
+   `docs/API_CONTRACTS.md`).
+4. Device-side signing keys (today the runtime is the signing relay).
+5. Optional: NASA POWER / NOAA SWPC as always-on runtime enrichment
    (currently fetched on demand via `/api/environmental/route/{id}`).
+6. Optional: wire OSRM routing into the simulation loop's position
+   interpolation (client is available and consumed by reroute-options).
 
 ## Known Constraints
 
@@ -144,5 +197,12 @@ The suite covers:
   proves relay acceptance, never physical truth — physics cross-validation
   and trust scoring exist precisely for that.
 - The audit chain is persisted locally.
-- Offline signal-loss currently acts as a scenario flag rather than a full local queue.
+- The offline queue is server-side buffering of simulated telemetry; a real
+  deployment needs a device-side store-and-forward queue with the same
+  reconciliation semantics.
+- Demo credentials are documented in `docs/demo_script.md` and
+  `core/auth/users.py` — demo-only, not production secrets.
+- The docker-compose/Dockerfile changes are inspection-verified (no Docker
+  daemon in the dev environment); the CI workflow split is standard
+  GitHub Actions syntax.
 - The dashboard build requires Node.js 20+ and has not been executed in this environment.

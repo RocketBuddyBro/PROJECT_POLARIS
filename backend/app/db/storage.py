@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -60,12 +61,24 @@ class SQLiteStore:
                     timestamp TEXT NOT NULL,
                     data TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS offline_queue (
+                    queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    shipment_id TEXT NOT NULL,
+                    reading_id TEXT NOT NULL UNIQUE,
+                    sequence_number INTEGER,
+                    queued_at TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    flushed_at TEXT,
+                    data TEXT NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_readings_shipment
                     ON readings(shipment_id, timestamp);
                 CREATE INDEX IF NOT EXISTS idx_alerts_shipment
                     ON alerts(shipment_id, timestamp);
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_entry_id
                     ON audit_entries(entry_id);
+                CREATE INDEX IF NOT EXISTS idx_offline_queue_shipment
+                    ON offline_queue(shipment_id, status);
                 """
             )
 
@@ -181,3 +194,86 @@ class SQLiteStore:
                 (limit,),
             ).fetchall()
         return [self._deserialize(row["data"]) for row in reversed(rows)]
+
+    # ------------------------------------------------------------------
+    # Phase 4: offline queue (signal-loss buffering + reconnect flush)
+    # ------------------------------------------------------------------
+    def enqueue_offline_reading(self, reading_data: dict) -> None:
+        """Buffer a reading for delayed delivery while signal is lost.
+
+        ``reading_id`` is unique, so re-enqueuing the same reading is
+        idempotent (natural dedup at the persistence layer).
+        """
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO offline_queue
+                    (shipment_id, reading_id, sequence_number, queued_at,
+                     status, data)
+                VALUES (?, ?, ?, ?, 'queued', ?)
+                """,
+                (
+                    reading_data["shipment_id"],
+                    reading_data["reading_id"],
+                    reading_data.get("sequence_number"),
+                    reading_data.get("timestamp"),
+                    self._serialize(reading_data),
+                ),
+            )
+
+    def list_queued_readings(self, shipment_id: str) -> list[dict]:
+        """Queued (not yet flushed) readings, oldest sequence first."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT data FROM offline_queue
+                WHERE shipment_id = ? AND status = 'queued'
+                ORDER BY sequence_number IS NULL, sequence_number, queue_id
+                """,
+                (shipment_id,),
+            ).fetchall()
+        return [self._deserialize(row["data"]) for row in rows]
+
+    def set_queue_status(self, reading_id: str, status: str) -> None:
+        """Mark a queue entry ``flushed`` or ``discarded``."""
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE offline_queue
+                SET status = ?, flushed_at = ?
+                WHERE reading_id = ?
+                """,
+                (
+                    status,
+                    datetime.utcnow().isoformat() if status == "flushed" else None,
+                    reading_id,
+                ),
+            )
+
+    def queue_depth(self, shipment_id: Optional[str] = None) -> int:
+        """Number of readings waiting in the offline queue."""
+        with self._connect() as connection:
+            if shipment_id:
+                row = connection.execute(
+                    "SELECT COUNT(*) FROM offline_queue "
+                    "WHERE shipment_id = ? AND status = 'queued'",
+                    (shipment_id,),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT COUNT(*) FROM offline_queue WHERE status = 'queued'"
+                ).fetchone()
+        return int(row[0])
+
+    def reset_demo_data(self) -> None:
+        """Wipe all runtime tables (destructive; demo reset only)."""
+        with self._connect() as connection:
+            connection.executescript(
+                """
+                DELETE FROM readings;
+                DELETE FROM alerts;
+                DELETE FROM audit_entries;
+                DELETE FROM offline_queue;
+                DELETE FROM shipments;
+                """
+            )

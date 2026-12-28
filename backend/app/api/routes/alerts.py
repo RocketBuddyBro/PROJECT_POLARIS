@@ -1,8 +1,9 @@
 """Alert API routes."""
 
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.core.auth.dependencies import require_role
 from app.models.alert import Alert, AlertAcknowledge
 
 router = APIRouter()
@@ -19,6 +20,7 @@ async def acknowledge_alert(
     alert_id: str,
     ack: AlertAcknowledge,
     request: Request,
+    _user: dict = Depends(require_role("operator")),
 ):
     """Acknowledge an alert."""
     try:

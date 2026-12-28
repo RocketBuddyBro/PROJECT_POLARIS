@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from pydantic import ValidationError
+
 from app.api.websocket import manager
 from app.config import settings
 from app.core.simulation.engine import SimulationEngine
@@ -55,6 +57,7 @@ class RuntimeState:
     ):
         self.store = store
         self.engine = engine
+        self.started_at = datetime.utcnow()
         self._active_alert_keys: set[tuple[str, AlertType]] = set()
         self._last_audit_hash: Optional[str] = None
 
@@ -95,19 +98,23 @@ class RuntimeState:
         if self.store.list_shipments():
             return
 
-        data_path = next(
-            (
-                parent / "data" / "demo_shipments.json"
-                for parent in Path(__file__).resolve().parents
-                if (parent / "data" / "demo_shipments.json").exists()
-            ),
-            None,
-        )
-        if data_path is None:
-            return
+        # Seed files are loaded additively: the original demo shipment
+        # file plus any optional extra-shipment file (data/ is owned by
+        # the data workstream; this only ever *reads* them).
+        for file_name in ("demo_shipments.json", "demo_shipments_extra.json"):
+            data_path = next(
+                (
+                    parent / "data" / file_name
+                    for parent in Path(__file__).resolve().parents
+                    if (parent / "data" / file_name).exists()
+                ),
+                None,
+            )
+            if data_path is None:
+                continue
 
-        for shipment_data in json.loads(data_path.read_text(encoding="utf-8")):
-            self.store.save_shipment(shipment_data)
+            for shipment_data in json.loads(data_path.read_text(encoding="utf-8")):
+                self.store.save_shipment(shipment_data)
 
     def list_shipments(self) -> list[Shipment]:
         return [
@@ -244,6 +251,11 @@ class RuntimeState:
         return getattr(state, "ambient_temp", _DEFAULT_AMBIENT_TEMP)
 
     async def handle_telemetry(self, reading: SensorReading) -> None:
+        # 0. Offline-queue reconciliation: if connectivity just recovered
+        #    and readings were buffered during signal loss, flush them
+        #    (in sequence order) before processing anything new.
+        await self._reconcile_offline_queue(reading.shipment_id)
+
         # 1. Replay detection — rejected messages are never stored/broadcast.
         replay_result = None
         if reading.sequence_number is not None:
@@ -344,9 +356,24 @@ class RuntimeState:
         if reported_trust is None:
             reading.trust_score = trust.score
 
-        # 6. Persist + broadcast (reading now carries signature/trust_score).
+        # 6. Persist + deliver. During signal loss the reading is still
+        #    processed and persisted (the backend intelligence keeps
+        #    working) but *not* broadcast live — it is buffered in the
+        #    offline queue and flushed on reconnect.
         self.store.save_reading(reading.model_dump(mode="json"))
-        await manager.broadcast_telemetry(reading.shipment_id, reading)
+        if self._signal_loss_active(reading.shipment_id):
+            self.store.enqueue_offline_reading(reading.model_dump(mode="json"))
+            self.append_audit_entry(
+                event_type="telemetry_queued_offline",
+                shipment_id=reading.shipment_id,
+                data={
+                    "reading_id": reading.reading_id,
+                    "sequence_number": reading.sequence_number,
+                    "queue_depth": self.store.queue_depth(reading.shipment_id),
+                },
+            )
+        else:
+            await manager.broadcast_telemetry(reading.shipment_id, reading)
 
         # 7. Central intelligence assessment.
         shipment = self.get_shipment(reading.shipment_id)
@@ -421,6 +448,118 @@ class RuntimeState:
         readings = [r for r in readings if r.reading_id != exclude_id]
         readings.sort(key=lambda r: r.timestamp)
         return readings[-limit:]
+
+    # ------------------------------------------------------------------
+    # Phase 4: offline queue + reconnect reconciliation
+    # ------------------------------------------------------------------
+    def _signal_loss_active(self, shipment_id: str) -> bool:
+        """Read-only peek at the simulation's connectivity flag.
+
+        The simulation engine owns ``signal_loss``; the runtime only
+        observes it (scenario effects set it, scenario expiry resets it).
+        """
+        state = self.engine.simulations.get(shipment_id)
+        return bool(getattr(state, "signal_loss", False))
+
+    async def _reconcile_offline_queue(self, shipment_id: str) -> None:
+        """Flush buffered readings once connectivity is restored.
+
+        Reconciliation runs through the replay detector: a queued reading
+        is re-delivered only if its sequence number was legitimately
+        accepted (defensive against detector resets or entries left over
+        from a dead simulation session). Unreconcilable entries are
+        marked ``discarded`` and audited, never silently dropped.
+        """
+        queued = self.store.list_queued_readings(shipment_id)
+        if not queued:
+            return
+        if self._signal_loss_active(shipment_id):
+            return  # still down — keep buffering
+
+        flushed: list[str] = []
+        discarded: list[str] = []
+        for reading_data in queued:
+            reading_id = reading_data.get("reading_id")
+            sequence_number = reading_data.get("sequence_number")
+
+            if not self.replay_detector.is_sequence_accepted(
+                shipment_id, sequence_number
+            ):
+                self.store.set_queue_status(reading_id, "discarded")
+                discarded.append(reading_id)
+                continue
+
+            try:
+                reading = SensorReading.model_validate(reading_data)
+            except ValidationError:
+                # Malformed queue entry: quarantine, do not deliver.
+                self.store.set_queue_status(reading_id, "discarded")
+                discarded.append(reading_id)
+                continue
+
+            await manager.broadcast_telemetry(shipment_id, reading)
+            self.store.set_queue_status(reading_id, "flushed")
+            flushed.append(reading_id)
+
+        self.append_audit_entry(
+            event_type="telemetry_flushed",
+            shipment_id=shipment_id,
+            data={
+                "flushed_count": len(flushed),
+                "discarded_count": len(discarded),
+                "reading_ids": (flushed + discarded)[:50],
+            },
+        )
+
+    def get_queue_status(self, shipment_id: str) -> dict:
+        """Offline-queue status for a shipment (REST ``/queue-status``)."""
+        queued = self.store.list_queued_readings(shipment_id)
+        timestamps = [r.get("timestamp") for r in queued if r.get("timestamp")]
+        sequences = [
+            r.get("sequence_number")
+            for r in queued
+            if r.get("sequence_number") is not None
+        ]
+        return {
+            "shipment_id": shipment_id,
+            "signal_loss_active": self._signal_loss_active(shipment_id),
+            "queued_count": len(queued),
+            "oldest_queued_at": min(timestamps) if timestamps else None,
+            "newest_queued_at": max(timestamps) if timestamps else None,
+            "next_sequence_number": min(sequences) if sequences else None,
+            "total_queued_all_shipments": self.store.queue_depth(),
+        }
+
+    def reset_demo(self) -> dict:
+        """Destructive demo reset (route-gated on ``DEMO_MODE``).
+
+        Stops every simulation, wipes readings/alerts/audit/queue,
+        re-seeds the demo shipments, and records a ``demo_reset`` audit
+        entry as the first link of a fresh audit chain.
+        """
+        for shipment_id in list(self.engine.simulations.keys()):
+            self.engine.stop_simulation(shipment_id)
+
+        # In-memory security/intelligence state.
+        self._active_alert_keys.clear()
+        self._latest_assessments.clear()
+        self._last_audit_hash = None
+        self.replay_detector.reset()
+
+        # Persisted state: wipe, re-seed, then open a fresh audit chain.
+        self.store.reset_demo_data()
+        self.seed_demo_data()
+        entry = self.append_audit_entry(
+            event_type="demo_reset",
+            shipment_id=None,
+            data={"shipments_seeded": len(self.store.list_shipments())},
+        )
+        return {
+            "status": "reset",
+            "shipments_seeded": len(self.store.list_shipments()),
+            "cleared": ["readings", "alerts", "audit_entries", "offline_queue", "shipments"],
+            "audit_entry_id": entry.entry_id,
+        }
 
     # ------------------------------------------------------------------
     # Phase 3: risk/recommendation accessors (REST endpoints)

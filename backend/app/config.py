@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     secret_key: str = "change-this-in-production"
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
+
+    # Auth (Phase 4) — demo-safe default: control endpoints stay open
+    # until AUTH_ENABLED=true; then bearer tokens + roles are enforced.
+    auth_enabled: bool = False
+    jwt_secret: str = "change-this-jwt-secret"
+    access_token_ttl_seconds: int = 3600
     
     # HMAC
     telemetry_signing_key: str = "change-this-telemetry-key"

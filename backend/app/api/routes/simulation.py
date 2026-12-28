@@ -3,8 +3,9 @@
 import json
 from pathlib import Path
 from typing import List
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.core.auth.dependencies import require_role
 from app.models.scenario import Scenario, ScenarioTrigger
 
 router = APIRouter()
@@ -29,7 +30,11 @@ async def list_scenarios():
 
 
 @router.post("/simulation/start")
-async def start_simulation(shipment_id: str, request: Request):
+async def start_simulation(
+    shipment_id: str,
+    request: Request,
+    _user: dict = Depends(require_role("operator")),
+):
     """Start simulation for a shipment."""
     runtime = request.app.state.runtime
     shipment = runtime.get_shipment(shipment_id)
@@ -45,7 +50,11 @@ async def start_simulation(shipment_id: str, request: Request):
 
 
 @router.post("/simulation/stop")
-async def stop_simulation(shipment_id: str, request: Request):
+async def stop_simulation(
+    shipment_id: str,
+    request: Request,
+    _user: dict = Depends(require_role("operator")),
+):
     """Stop simulation for a shipment."""
     request.app.state.runtime.engine.stop_simulation(shipment_id)
     return {
@@ -56,7 +65,11 @@ async def stop_simulation(shipment_id: str, request: Request):
 
 
 @router.post("/simulation/scenario")
-async def trigger_scenario(trigger: ScenarioTrigger, request: Request):
+async def trigger_scenario(
+    trigger: ScenarioTrigger,
+    request: Request,
+    _user: dict = Depends(require_role("operator")),
+):
     """Trigger a disruption scenario."""
     # Find scenario
     scenario = next((s for s in _available_scenarios if s["id"] == trigger.scenario_id), None)

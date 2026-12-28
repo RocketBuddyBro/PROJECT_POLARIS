@@ -1,0 +1,43 @@
+[
+  {
+    "shipment_id": "PRD-MUM-DEL-002",
+    "cargo_type": "produce",
+    "origin": {
+      "lat": 19.076,
+      "lon": 72.8777,
+      "name": "Mumbai Fresh Hub"
+    },
+    "destination": {
+      "lat": 28.6139,
+      "lon": 77.209,
+      "name": "Delhi North Cold Store"
+    },
+    "route": [
+      {
+        "lat": 19.076,
+        "lon": 72.8777,
+        "name": "Mumbai Fresh Hub"
+      },
+      {
+        "lat": 22.7196,
+        "lon": 75.8577,
+        "name": "Indore Checkpoint"
+      },
+      {
+        "lat": 28.6139,
+        "lon": 77.209,
+        "name": "Delhi North Cold Store"
+      }
+    ],
+    "holdover_spec": {
+      "min_temp": 4.0,
+      "max_temp": 12.0,
+      "max_excursion_time": 7200,
+      "freeze_threshold": 0.0
+    },
+    "status": "pending",
+    "started_at": null,
+    "estimated_arrival": null,
+    "created_at": "2026-12-28T09:00:00Z"
+  }
+]

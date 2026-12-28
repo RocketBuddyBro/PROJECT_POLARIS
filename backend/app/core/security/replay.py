@@ -125,6 +125,23 @@ class ReplayDetector:
             self.record(shipment_id, sequence_number, timestamp)
         return result
 
+    def is_sequence_accepted(
+        self, shipment_id: str, sequence_number: Optional[int]
+    ) -> bool:
+        """Whether this sequence was legitimately accepted for the shipment.
+
+        Used by the Phase 4 offline-queue flush to reconcile buffered
+        readings against replay-detection state: readings whose sequence
+        is no longer known (e.g. the detector was reset, or the entry
+        belongs to a dead simulation session) are not re-delivered.
+        Readings without a sequence number cannot be reconciled this way
+        and are considered acceptable (the queue table is the record).
+        """
+        if sequence_number is None:
+            return True
+        state = self._states.get(shipment_id)
+        return state is not None and sequence_number in state.seen_sequences
+
     def reset(self, shipment_id: Optional[str] = None) -> None:
         """Forget state (all shipments, or one)."""
         if shipment_id is None:

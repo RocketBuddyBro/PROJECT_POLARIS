@@ -5,8 +5,33 @@ services:
       dockerfile: deployment/backend.Dockerfile
     ports:
       - "8001:8001"
+    environment:
+      DATABASE_URL: sqlite:///./runtime/polaris.db
+      # Security — override in production (or via a .env file next to this compose file).
+      HMAC_SECRET: ${HMAC_SECRET:-change-this-telemetry-key}
+      JWT_SECRET: ${JWT_SECRET:-change-this-jwt-secret}
+      AUTH_ENABLED: ${AUTH_ENABLED:-false}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-3600}
+      # Demo & tuning
+      DEMO_MODE: ${DEMO_MODE:-false}
+      EXTERNAL_API_TIMEOUT: ${EXTERNAL_API_TIMEOUT:-10.0}
+      WEATHER_CACHE_TTL: ${WEATHER_CACHE_TTL:-600}
+      TRAFFIC_CACHE_TTL: ${TRAFFIC_CACHE_TTL:-120}
+      SATELLITE_CACHE_TTL: ${SATELLITE_CACHE_TTL:-3600}
+      ROUTING_CACHE_TTL: ${ROUTING_CACHE_TTL:-300}
+      SPACE_WEATHER_CACHE_TTL: ${SPACE_WEATHER_CACHE_TTL:-3600}
     volumes:
       - polaris-data:/app/runtime
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
   frontend:
     build:
       context: ..
@@ -14,7 +39,8 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   polaris-data:

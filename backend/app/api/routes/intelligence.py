@@ -1,21 +1,25 @@
-"""Intelligence & environmental API routes (Phase 3).
+"""Intelligence & environmental API routes (Phase 3 + Phase 4).
 
-- GET /api/shipments/{id}/risk           — latest correlated risk assessment
-- GET /api/shipments/{id}/recommendations — recommended action + cited evidence
-- GET /api/environmental/route/{id}      — route weather + space weather + risk
+- GET /api/shipments/{id}/risk             — latest correlated risk assessment
+- GET /api/shipments/{id}/recommendations  — recommended action + cited evidence
+- GET /api/shipments/{id}/reroute-options  — current vs alternative routes (Phase 4)
+- GET /api/environmental/route/{id}        — route weather + space weather + risk
 
 All external data carries provenance (source / fetched_at / is_stale) and
 degrades gracefully when feeds are unavailable.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
 from app.core.intelligence.environmental import EnvironmentalRiskAssessor
 
 router = APIRouter()
+
+# Upper bound for the reroute-options query parameter.
+_MAX_REROUTE_ALTERNATIVES = 5
 
 
 def _unavailable(reason: str) -> Dict[str, Any]:
@@ -61,6 +65,95 @@ async def get_shipment_recommendations(shipment_id: str, request: Request):
                    "for this shipment.",
         )
     return recommendations
+
+
+def _route_summary(route_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize a RoutingClient route dict for the API response."""
+    distance_km = round((route_data.get("distance_m") or 0.0) / 1000.0, 2)
+    duration_s = route_data.get("duration_s") or 0.0
+    return {
+        "distance_km": distance_km,
+        "duration_min": round(duration_s / 60.0, 1),
+        "coordinates": route_data.get("coordinates") or [],
+    }
+
+
+@router.get("/shipments/{shipment_id}/reroute-options")
+async def get_reroute_options(
+    shipment_id: str,
+    request: Request,
+    max_alternatives: int = 2,
+):
+    """Current route vs alternative routes for a shipment (Phase 4).
+
+    Compares the primary driving route against OSRM alternatives with
+    distance/time deltas, so operators can evaluate a reroute when the
+    intelligence engine flags high/critical risk. Consumes the existing
+    ``RoutingClient`` (great-circle fallback when OSRM is unreachable);
+    the response always carries provenance metadata.
+    """
+    runtime = request.app.state.runtime
+    shipment = runtime.get_shipment(shipment_id)
+    if shipment is None:
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    routing_client = getattr(request.app.state, "routing_client", None)
+    if routing_client is None:
+        raise HTTPException(
+            status_code=503, detail="Routing client not configured"
+        )
+
+    max_alternatives = max(0, min(max_alternatives, _MAX_REROUTE_ALTERNATIVES))
+    result = await routing_client.get_alternative_routes(
+        shipment.origin, shipment.destination, max_alternatives=max_alternatives
+    )
+
+    data = result.get("data") or {}
+    primary = data.get("primary") or {}
+    alternatives_raw: List[Dict[str, Any]] = data.get("alternatives") or []
+
+    current = _route_summary(primary)
+    alternatives: List[Dict[str, Any]] = []
+    for index, alt in enumerate(alternatives_raw, start=1):
+        summary = _route_summary(alt)
+        alternatives.append(
+            {
+                "index": index,
+                **summary,
+                "distance_delta_km": round(
+                    summary["distance_km"] - current["distance_km"], 2
+                ),
+                "duration_delta_min": round(
+                    summary["duration_min"] - current["duration_min"], 1
+                ),
+            }
+        )
+
+    provenance: Dict[str, Any] = {
+        "source": result.get("source"),
+        "fetched_at": result.get("fetched_at"),
+        "is_stale": result.get("is_stale"),
+    }
+    if result.get("error"):
+        provenance["error"] = result["error"]
+
+    return {
+        "shipment_id": shipment_id,
+        "origin": {
+            "lat": shipment.origin.lat,
+            "lon": shipment.origin.lon,
+            "name": shipment.origin.name,
+        },
+        "destination": {
+            "lat": shipment.destination.lat,
+            "lon": shipment.destination.lon,
+            "name": shipment.destination.name,
+        },
+        "current_route": current,
+        "alternatives": alternatives,
+        "max_alternatives_requested": max_alternatives,
+        "provenance": provenance,
+    }
 
 
 @router.get("/environmental/route/{shipment_id}")

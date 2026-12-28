@@ -16,7 +16,11 @@ def test_control_routes_start_simulation_and_trigger_scenario(tmp_path, monkeypa
     with TestClient(app) as client:
         shipments = client.get("/api/shipments")
         assert shipments.status_code == 200
-        assert shipments.json()[0]["shipment_id"] == "VAC-CHN-BLR-001"
+        # The seeded demo shipment must be available (membership, not
+        # position: the seed set is additive — Phase 4 adds a second
+        # demo shipment via data/demo_shipments_extra.json).
+        shipment_ids = {s["shipment_id"] for s in shipments.json()}
+        assert "VAC-CHN-BLR-001" in shipment_ids
 
         started = client.post(
             "/api/simulation/start",

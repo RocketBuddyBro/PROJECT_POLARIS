@@ -360,6 +360,16 @@ class POLARISIntelligenceEngine:
         confidence = self._confidence(factors, weather, space_weather, trust)
         recommended_action = self._recommendation(factors, overall)
 
+        # Phase 4: at elevated risk, surface the reroute decision point —
+        # the recommendation cites the cold-chain/environmental evidence
+        # already assembled above, and points at the alternatives endpoint.
+        if overall in ("high", "critical"):
+            recommended_action = (
+                f"{recommended_action} Reroute decision: compare alternative "
+                f"routes via GET /api/shipments/{shipment.shipment_id}/"
+                f"reroute-options against the cited cold-chain evidence."
+            )
+
         return ShipmentRiskAssessment(
             overall_risk=overall,
             risk_score=round(risk_score, 3),

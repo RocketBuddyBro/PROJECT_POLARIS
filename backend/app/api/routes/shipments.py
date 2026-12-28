@@ -1,8 +1,9 @@
 """Shipment API routes."""
 
 from typing import List
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.core.auth.dependencies import require_role
 from app.models.shipment import Shipment, ShipmentCreate, ShipmentStatus
 
 router = APIRouter()
@@ -24,7 +25,11 @@ async def get_shipment(shipment_id: str, request: Request):
 
 
 @router.post("/shipments", response_model=Shipment)
-async def create_shipment(shipment: ShipmentCreate, request: Request):
+async def create_shipment(
+    shipment: ShipmentCreate,
+    request: Request,
+    _user: dict = Depends(require_role("operator")),
+):
     """Create a new shipment."""
     shipment_obj = Shipment(
         shipment_id=shipment.shipment_id,
@@ -53,3 +58,17 @@ async def get_shipment_history(
         "shipment_id": shipment_id,
         "readings": [reading.model_dump(mode="json") for reading in readings],
     }
+
+
+@router.get("/shipments/{shipment_id}/queue-status")
+async def get_queue_status(shipment_id: str, request: Request):
+    """Offline-queue status for a shipment (Phase 4).
+
+    Reports how many readings are buffered while the shipment is in a
+    signal-loss state, whether connectivity is currently down, and the
+    sequence/timestamp span of the buffered readings.
+    """
+    runtime = request.app.state.runtime
+    if runtime.get_shipment(shipment_id) is None:
+        raise HTTPException(status_code=404, detail="Shipment not found")
+    return runtime.get_queue_status(shipment_id)
