@@ -1,0 +1,78 @@
+
+{
+  "metadata": {
+    "dataset": "NOAA space weather fallback examples",
+    "retrieved_at": "2026-12-28",
+    "kp_source": "NOAA SWPC 2024 Q4 Daily Geomagnetic Data",
+    "kp_source_url": "https://www.ngdc.noaa.gov/stp/space-weather/swpc-products/annual_reports/daily_solar_indices_summaries/daily_geomagnetic_data/2024Q4_DGD.txt",
+    "alert_source": "NOAA SWPC Weekly Space Weather Report 2563",
+    "alert_source_url": "https://www.ngdc.noaa.gov/stp/space-weather/swpc-products/weekly_reports/PRFs_of_SGD/2024/10/prf2563.pdf",
+    "kp_interval_hours": 3,
+    "kp_readings_per_day": 8,
+    "notes": "Historical planetary Kp observations and selected geomagnetic alert records. Quiet example is classified from Kp readings, not a fabricated quiet alert."
+  },
+  "examples": {
+    "quiet_day": {
+      "date": "2024-10-13",
+      "classification": "Quiet",
+      "planetary_kp": [
+        1.67,
+        1.33,
+        1.0,
+        2.0,
+        1.67,
+        1.0,
+        2.0,
+        1.0
+      ],
+      "minimum_kp": 1.0,
+      "maximum_kp": 2.0,
+      "geomagnetic_alerts": [],
+      "classification_basis": "All eight 3-hour Kp readings are below 5."
+    },
+    "geomagnetic_storm": {
+      "date": "2024-10-10",
+      "classification": "G4 - Severe",
+      "planetary_kp": [
+        2.0,
+        2.67,
+        1.67,
+        2.0,
+        3.33,
+        7.67,
+        8.33,
+        8.67
+      ],
+      "minimum_kp": 1.67,
+      "maximum_kp": 8.67,
+      "geomagnetic_alerts": [
+        {
+          "issue_time_utc": "2024-10-10 15:06",
+          "type": "WARNING",
+          "message": "Geomagnetic K = 5"
+        },
+        {
+          "issue_time_utc": "2024-10-10 15:07",
+          "type": "WARNING",
+          "message": "Geomagnetic K = 6"
+        },
+        {
+          "issue_time_utc": "2024-10-10 15:42",
+          "type": "WARNING",
+          "message": "Geomagnetic K >= 7"
+        },
+        {
+          "issue_time_utc": "2024-10-10 15:52",
+          "type": "ALERT",
+          "message": "Geomagnetic K = 7"
+        },
+        {
+          "issue_time_utc": "2024-10-10 17:05",
+          "type": "ALERT",
+          "message": "Geomagnetic K = 8"
+        }
+      ],
+      "classification_basis": "Maximum planetary Kp of 8.67; NOAA weekly report documents G4 conditions on 10-11 October 2024."
+    }
+  }
+}
