@@ -1,0 +1,46 @@
+{
+  "dataset_name": "Cold Chain Strawberry Sensor Dataset",
+  "source": "NifferLi",
+  "source_url": "https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors",
+  "original_research_url": "https://arxiv.org/abs/2103.12895",
+  "retrieved_at": "2026-12-28",
+  "shipment_id": "S1",
+  "sample_description": "Six consecutive temperature sensor records from a published strawberry cold-chain shipment dataset.",
+  "sample_start": "2019-03-12 12:30:00",
+  "sample_end": "2019-03-12 13:20:00",
+  "sampling_interval_minutes": 10,
+  "record_count": 6,
+  "temperature_unit": "degrees_Celsius",
+  "sensor_positions": [
+    "front_top",
+    "front_middle",
+    "front_bottom",
+    "middle_top",
+    "middle_middle",
+    "middle_bottom",
+    "rear_top",
+    "rear_middle",
+    "rear_bottom"
+  ],
+  "available_measurements": [
+    "temperature"
+  ],
+  "unavailable_measurements": [
+    "humidity",
+    "door_open_status",
+    "gps_coordinates",
+    "vehicle_speed",
+    "reefer_unit_fault_codes",
+    "refrigeration_fuel_consumption"
+  ],
+  "missing_values": "Blank CSV cells represent null sensor readings in the original dataset.",
+  "limitations": [
+    "This is a six-record excerpt, not the complete shipment dataset.",
+    "The records are real published shipment sensor measurements, but they do not independently establish that the shipment was transported in a specific reefer truck model.",
+    "The sample does not contain a confirmed door-opening event or refrigeration failure.",
+    "The R2 risk classification shown in the source viewer is calculated over a rolling one-hour window; it is not a label for the individual 13:20 record.",
+    "The dataset's temperature readings should not be treated as a normal operating reference for every cargo type."
+  ],
+  "license_note": "Check the dataset card for the applicable reuse and attribution terms before redistribution.",
+  "intended_use": "Prototype testing and demonstration of temperature time-series ingestion."
+}

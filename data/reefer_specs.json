@@ -1,0 +1,245 @@
+{
+  "metadata": {
+    "dataset": "Verified refrigerated vehicle and transport refrigeration specifications",
+    "retrieved_at": "2026-12-28",
+    "units": {
+      "volume": "m3",
+      "surface_area": "m2",
+      "cooling_capacity": "W",
+      "overall_heat_transfer_coefficient": "W/(m2.K)",
+      "mass": "kg",
+      "dimensions": "m"
+    },
+    "notes": [
+      "Published manufacturer values are separated from calculated geometry and derived mass estimates.",
+      "ATP K-value thresholds are regulatory classification limits, not measured U-values for the individual Tata bodies.",
+      "No verified model-specific fuel-consumption rate was found in the cited manufacturer specifications; those values are null.",
+      "A truck's payload is determined by its vehicle/body configuration, not by whether the cargo is vaccines or produce. No cargo-specific payload is inferred.",
+      "Calculated internal surface areas use a rectangular-prism approximation from published internal dimensions.",
+      "Carrier Vector 1550 and Thermo King SLXi are standalone trailer refrigeration-unit examples; do not assume either is installed on the cited Tata models."
+    ],
+    "source_urls": [
+      "https://light-trucks.tatamotors.com/pdf/FBV%20Booklet%20ILCV%20Low.pdf",
+      "https://s3-ap-southeast-1.amazonaws.com/countrysites-tatamotors-com/countrysite/wp-content/uploads/sites/58/2022/04/18204045/SFC_407_Insulated_Van___Reefer_Truck_Van_Leaflet_copy.pdf",
+      "https://www.carrier.com/truck-trailer/en/uk/products/eu-truck-trailer/trailer/vector-1550/",
+      "https://www.carrier.com/carrier/en/worldwide/news/news-article/new-carrier-transicold-vector-1550-is-the-catch-of-the-day-for-whitelink-seafoods.html",
+      "https://www.thermoking.nl/wp-content/uploads/2022/01/TK80005_SLXi-Product-brochure-09-2021-EN_V2.0_LRpp-1.pdf",
+      "https://unece.org/DAM/trans/main/wp11/ATP_publication/2017/ATP-2017e_Handbook.pdf"
+    ]
+  },
+  "vehicle_bodies": [
+    {
+      "manufacturer": "Tata Motors",
+      "model": "Ultra 1014 MS Reefer",
+      "variant": "Ultra 1014/33",
+      "market": "India",
+      "body_internal_dimensions_m": {
+        "length": 4.188,
+        "width": 1.88,
+        "height": 1.98
+      },
+      "internal_volume_m3_published": 15.6,
+      "internal_surface_area_m2_derived": 39.78,
+      "gvw_kg": 10900,
+      "chassis_weight_kg": 3110,
+      "body_weight_kg": 2376,
+      "remaining_mass_after_chassis_and_body_kg_derived": 5414,
+      "legal_payload_kg": null,
+      "tare_kg": null,
+      "reefer_unit": "Carrier Oasis 250 or equivalent",
+      "insulation": {
+        "material": "PUF",
+        "thickness_mm": 125,
+        "density_kg_m3": "38-40",
+        "measured_u_value_W_m2K": null
+      },
+      "source_url": "https://light-trucks.tatamotors.com/pdf/FBV%20Booklet%20ILCV%20Low.pdf",
+      "source_detail": "Manufacturer brochure: pages 12-13. Remaining mass is calculated as GVW minus published chassis and body weights; it is not a certified payload and excludes any separately accounted occupants, fuel, accessories or later modifications.",
+      "retrieved_at": "2026-12-28"
+    },
+    {
+      "manufacturer": "Tata Motors",
+      "model": "Ultra 1014 MS Reefer",
+      "variant": "Ultra 1014/45",
+      "market": "India",
+      "body_internal_dimensions_m": {
+        "length": 6.008,
+        "width": 2.03,
+        "height": 2.15
+      },
+      "internal_volume_m3_published": 26.2,
+      "internal_surface_area_m2_derived": 58.96,
+      "gvw_kg": 10900,
+      "chassis_weight_kg": 3250,
+      "body_weight_kg": 2899,
+      "remaining_mass_after_chassis_and_body_kg_derived": 4751,
+      "legal_payload_kg": null,
+      "tare_kg": null,
+      "reefer_unit": "Carrier Oasis 250 or equivalent",
+      "insulation": {
+        "material": "PUF",
+        "thickness_mm": 125,
+        "density_kg_m3": "38-40",
+        "measured_u_value_W_m2K": null
+      },
+      "source_url": "https://light-trucks.tatamotors.com/pdf/FBV%20Booklet%20ILCV%20Low.pdf",
+      "source_detail": "Manufacturer brochure: pages 12-13. Remaining mass is calculated as GVW minus published chassis and body weights; it is not a certified payload and excludes any separately accounted occupants, fuel, accessories or later modifications.",
+      "retrieved_at": "2026-12-28"
+    },
+    {
+      "manufacturer": "Tata Motors",
+      "model": "SFC 407 Reefer",
+      "variant": "Chilled",
+      "market": "India",
+      "body_internal_dimensions_m": {
+        "length": 2.61,
+        "width": 1.84,
+        "height": 1.8
+      },
+      "internal_volume_m3_published": 8.6,
+      "internal_surface_area_m2_derived": 25.62,
+      "gvw_kg_chassis_specification": 5300,
+      "tare_kg": null,
+      "legal_payload_kg": null,
+      "temperature_application_C": {
+        "min": 0,
+        "max": 25
+      },
+      "reefer_unit": "Carrier Citimax 400 or equivalent",
+      "insulation": {
+        "wall_roof_door_thickness_mm": 80,
+        "floor_thickness_mm": 100,
+        "material": "PUF panels (40 kg/m3) and XPS floor",
+        "measured_u_value_W_m2K": null
+      },
+      "source_url": "https://s3-ap-southeast-1.amazonaws.com/countrysites-tatamotors-com/countrysite/wp-content/uploads/sites/58/2022/04/18204045/SFC_407_Insulated_Van___Reefer_Truck_Van_Leaflet_copy.pdf",
+      "source_detail": "Tata Motors SFC 407 Reefer brochure. The GVW is in the chassis specification section; no reefer-build tare/payload is published in this leaflet.",
+      "retrieved_at": "2026-12-28"
+    },
+    {
+      "manufacturer": "Tata Motors",
+      "model": "SFC 407 Reefer",
+      "variant": "Frozen",
+      "market": "India",
+      "body_internal_dimensions_m": {
+        "length": 2.61,
+        "width": 1.8,
+        "height": 1.76
+      },
+      "internal_volume_m3_published": 8.2,
+      "internal_surface_area_m2_derived": 24.92,
+      "gvw_kg_chassis_specification": 5300,
+      "tare_kg": null,
+      "legal_payload_kg": null,
+      "temperature_application_C": {
+        "min": -20,
+        "max": 25
+      },
+      "reefer_unit": "Carrier Citimax 500 or equivalent",
+      "insulation": {
+        "wall_door_thickness_mm": 100,
+        "floor_roof_thickness_mm": 120,
+        "material": "PUF panels (40 kg/m3) and XPS floor",
+        "measured_u_value_W_m2K": null
+      },
+      "source_url": "https://s3-ap-southeast-1.amazonaws.com/countrysites-tatamotors-com/countrysite/wp-content/uploads/sites/58/2022/04/18204045/SFC_407_Insulated_Van___Reefer_Truck_Van_Leaflet_copy.pdf",
+      "source_detail": "Tata Motors SFC 407 Reefer brochure. The GVW is in the chassis specification section; no reefer-build tare/payload is published in this leaflet.",
+      "retrieved_at": "2026-12-28"
+    }
+  ],
+  "refrigeration_units": [
+    {
+      "manufacturer": "Carrier Transicold",
+      "model": "Vector 1550",
+      "unit_type": "Trailer refrigeration unit",
+      "cooling_capacity_W": {
+        "diesel_high_speed_at_0C_return_30C_ambient": 15340,
+        "diesel_high_speed_at_minus20C_return_30C_ambient": 8280,
+        "diesel_low_speed_at_0C_return_30C_ambient": 12230,
+        "diesel_low_speed_at_minus20C_return_30C_ambient": 6920,
+        "electric_standby_at_0C_return_30C_ambient": 12990,
+        "electric_standby_at_minus20C_return_30C_ambient": 7240
+      },
+      "airflow_m3_per_hour": 5600,
+      "unit_weight_kg": 706,
+      "unit_dimensions_mm_H_W_D": [
+        2227,
+        2050,
+        430
+      ],
+      "engine_displacement_cc": 1498,
+      "fuel_consumption_l_per_hour": null,
+      "standby_power_rating_kW": null,
+      "temperature_control_accuracy_C": null,
+      "source_url": "https://www.carrier.com/truck-trailer/en/uk/products/eu-truck-trailer/trailer/vector-1550/",
+      "source_detail": "Official Carrier Transicold Vector 1550 product specifications. Capacity figures are at the stated return-air and ambient conditions.",
+      "retrieved_at": "2026-12-28"
+    },
+    {
+      "manufacturer": "Carrier Transicold",
+      "model": "Vector 1550",
+      "unit_type": "Trailer refrigeration unit",
+      "temperature_control_accuracy_C": 0.8,
+      "accuracy_type": "manufacturer-stated plus/minus accuracy",
+      "source_url": "https://www.carrier.com/carrier/en/worldwide/news/news-article/new-carrier-transicold-vector-1550-is-the-catch-of-the-day-for-whitelink-seafoods.html",
+      "source_detail": "Carrier press release states precise temperature control of +/-0.8 C for Vector 1550 E-Drive. This is a product claim, not a measured fleet-wide result.",
+      "retrieved_at": "2026-12-28"
+    },
+    {
+      "manufacturer": "Thermo King",
+      "model": "SLXi-200",
+      "unit_type": "Trailer refrigeration unit",
+      "cooling_capacity_W_at_30C_ambient": {
+        "0C_return_air": 13500,
+        "minus20C_return_air": 7500
+      },
+      "fuel_consumption_l_per_hour": null,
+      "temperature_control_accuracy_C": null,
+      "source_url": "https://www.thermoking.nl/wp-content/uploads/2022/01/TK80005_SLXi-Product-brochure-09-2021-EN_V2.0_LRpp-1.pdf",
+      "source_detail": "SLXi product brochure; net cooling capacity under ATP conditions at 30 C ambient.",
+      "retrieved_at": "2026-12-28"
+    },
+    {
+      "manufacturer": "Thermo King",
+      "model": "SLXi-300",
+      "unit_type": "Trailer refrigeration unit",
+      "cooling_capacity_W_at_30C_ambient": {
+        "0C_return_air": 15000,
+        "minus20C_return_air": 7900
+      },
+      "fuel_consumption_l_per_hour": null,
+      "temperature_control_accuracy_C": null,
+      "source_url": "https://www.thermoking.nl/wp-content/uploads/2022/01/TK80005_SLXi-Product-brochure-09-2021-EN_V2.0_LRpp-1.pdf",
+      "source_detail": "SLXi product brochure; net cooling capacity under ATP conditions at 30 C ambient.",
+      "retrieved_at": "2026-12-28"
+    },
+    {
+      "manufacturer": "Thermo King",
+      "model": "SLXi-400",
+      "unit_type": "Trailer refrigeration unit",
+      "cooling_capacity_W_at_30C_ambient": {
+        "0C_return_air": 18700,
+        "minus20C_return_air": 10000
+      },
+      "fuel_consumption_l_per_hour": null,
+      "temperature_control_accuracy_C": null,
+      "source_url": "https://www.thermoking.nl/wp-content/uploads/2022/01/TK80005_SLXi-Product-brochure-09-2021-EN_V2.0_LRpp-1.pdf",
+      "source_detail": "SLXi product brochure; net cooling capacity under ATP conditions at 30 C ambient.",
+      "retrieved_at": "2026-12-28"
+    }
+  ],
+  "standards": [
+    {
+      "standard": "UNECE ATP Agreement",
+      "parameter": "overall_heat_transfer_coefficient_K",
+      "unit": "W/(m2.K)",
+      "classes": {
+        "normally_insulated_In_max": 0.7,
+        "heavily_insulated_Ir_max": 0.4
+      },
+      "note": "These are ATP category limits, not a measured U/K value for the Tata body models above. A model-specific value requires a test/certificate.",
+      "source_url": "https://unece.org/DAM/trans/main/wp11/ATP_publication/2017/ATP-2017e_Handbook.pdf",
+      "retrieved_at": "2026-12-28"
+    }
+  ]
+}
