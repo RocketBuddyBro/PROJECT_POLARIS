@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
+import { deriveHazardMarkers } from "../utils/hazardMarkers";
 
 const truckIcon = L.divIcon({
   className: "truck-marker",
@@ -11,6 +12,26 @@ const truckIcon = L.divIcon({
 
 // Distinct line colours for alternative routes (up to five).
 const ALTERNATIVE_COLORS = ["#4d9fff", "#b478ff", "#38c6d9", "#f59f4c", "#7ddc8a", "#ff7ab8"];
+
+// Plan B diversion line (Patch #7): cyan, deliberately outside the risk
+// palette and the alternative-route palette.
+const DIVERSION_COLOR = "#22d3ee";
+
+const depotIcon = L.divIcon({
+  className: "depot-marker",
+  html: "<span>❄</span>",
+  iconSize: [30, 30],
+  iconAnchor: [15, 15],
+});
+
+function hazardIcon(hazard) {
+  return L.divIcon({
+    className: `hazard-marker hazard-${hazard.kind}`,
+    html: `<span>${hazard.icon || "!"}</span>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+  });
+}
 
 function routeColor(level) {
   const normalized = String(level || "").toLowerCase();
@@ -46,7 +67,7 @@ export function formatDelta(value, unit) {
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} ${unit}`;
 }
 
-export function ShipmentMap({ shipment, reading, risk, reroute }) {
+export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueStatus, diversion }) {
   const waypointRoute = shipment?.route?.length
     ? shipment.route
     : shipment
@@ -56,15 +77,38 @@ export function ShipmentMap({ shipment, reading, risk, reroute }) {
 
   // Prefer the road geometry from reroute-options; fall back to the
   // shipment's own waypoints so the map never loses its current route.
-  const currentPositions = useMemo(() => {
+  const basePositions = useMemo(() => {
     const road = toLatLng(reroute?.current_route?.coordinates);
     return road.length > 1 ? road : waypointRoute.map((point) => [point.lat, point.lon]);
   }, [reroute, waypointRoute]);
+
+  // Plan B override (Patch #7): when a diversion is active, the backend's
+  // spliced polyline (travelled prefix + diversion leg) replaces the drawn
+  // route, so the map always shows where the truck is actually headed.
+  const diversionPositions = useMemo(() => toLatLng(diversion?.coordinates), [diversion]);
+  const diversionActive = diversionPositions.length > 1;
+  const currentPositions = diversionActive ? diversionPositions : basePositions;
 
   const alternatives = Array.isArray(reroute?.alternatives) ? reroute.alternatives : [];
   const source = reroute?.provenance?.source
     ? String(reroute.provenance.source).toLowerCase()
     : null;
+
+  // Patch #4: hazard markers derived purely from live alerts/state.
+  const hazards = useMemo(
+    () => deriveHazardMarkers({ alerts, reading, queueStatus }),
+    [alerts, reading, queueStatus],
+  );
+
+  const depotCoords = diversion?.target_coords;
+  const finiteCoord = (value) => {
+    const numeric = Number(value);
+    return value != null && Number.isFinite(numeric) ? numeric : null;
+  };
+  const depotLat = finiteCoord(depotCoords?.lat);
+  const depotLon = finiteCoord(depotCoords?.lon);
+  const depotValid = diversionActive && depotLat !== null && depotLon !== null;
+  const diversionKm = Number(diversion?.distance_km);
 
   return (
     <article className="map-card panel">
@@ -88,10 +132,12 @@ export function ShipmentMap({ shipment, reading, risk, reroute }) {
         {currentPositions.length > 1 && (
           <Polyline
             positions={currentPositions}
-            pathOptions={{ color: routeColor(risk?.level), weight: 5, opacity: 0.9 }}
+            pathOptions={diversionActive
+              ? { color: DIVERSION_COLOR, weight: 5, opacity: 0.95 }
+              : { color: routeColor(risk?.level), weight: 5, opacity: 0.9 }}
           />
         )}
-        {alternatives.map((alternative, index) => {
+        {!diversionActive && alternatives.map((alternative, index) => {
           const positions = toLatLng(alternative?.coordinates);
           if (positions.length < 2) return null;
           return (
@@ -107,12 +153,62 @@ export function ShipmentMap({ shipment, reading, risk, reroute }) {
             />
           );
         })}
+        {hazards.map((hazard) => (
+          <Marker
+            key={hazard.id}
+            position={[hazard.position.lat, hazard.position.lon]}
+            icon={hazardIcon(hazard)}
+            zIndexOffset={1000}
+          >
+            <Popup>
+              <div className="hazard-popup">
+                <div className="hazard-title-row">
+                  <strong>{hazard.title}</strong>
+                  <span className={`severity severity-${hazard.severity}`}>{hazard.severity.toUpperCase()}</span>
+                </div>
+                {hazard.timestamp && <span className="hazard-time">{hazard.timestamp}</span>}
+                {hazard.evidenceLines.map((line, index) => (
+                  <p className="hazard-evidence" key={index}>{line}</p>
+                ))}
+                <span className={`hazard-status ${hazard.status === "ACTIVE" ? "hazard-status-active" : "hazard-status-ack"}`}>
+                  {hazard.status}
+                </span>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+        {depotValid && (
+          <Marker
+            position={[depotLat, depotLon]}
+            icon={depotIcon}
+            zIndexOffset={1000}
+          >
+            <Popup>
+              <div className="depot-popup">
+                <strong>COLD DEPOT</strong>
+                <span className="depot-name">{diversion.diverted_to || "Diversion target"}</span>
+                {Number.isFinite(diversionKm) && (
+                  <span className="depot-distance">{diversionKm.toFixed(1)} km from truck</span>
+                )}
+                <span className={`depot-badge ${diversion.coordinate_status === "verified" ? "depot-badge-verified" : "depot-badge-approx"}`}>
+                  {diversion.coordinate_status === "verified" ? "VERIFIED" : "APPROXIMATE"}
+                </span>
+              </div>
+            </Popup>
+          </Marker>
+        )}
         {reading?.location && (
           <Marker position={[reading.location.lat, reading.location.lon]} icon={truckIcon}>
             <Popup>Live truck position</Popup>
           </Marker>
         )}
       </MapContainer>
+      {diversionActive && (
+        <div className="diversion-notice" role="status">
+          Plan B active — diverting to {diversion.diverted_to}
+          {Number.isFinite(diversionKm) ? ` (${diversionKm.toFixed(1)} km)` : ""}
+        </div>
+      )}
       {reroute && (
         <div className="reroute-summary">
           <span className="reroute-caption">REROUTE OPTIONS</span>
@@ -136,7 +232,13 @@ export function ShipmentMap({ shipment, reading, risk, reroute }) {
           {source && <span className={`freshness freshness-${source}`}>{source}</span>}
         </div>
       )}
-      <div className="map-legend"><i style={{ backgroundColor: routeColor(risk?.level) }} /> Route shown by current risk level</div>
+      <div className="map-legend"><i style={{ backgroundColor: diversionActive ? DIVERSION_COLOR : routeColor(risk?.level) }} /> {diversionActive ? "Diverted route (Plan B)" : "Route shown by current risk level"}</div>
+      {(hazards.length > 0 || depotValid) && (
+        <div className="map-legend map-legend-secondary">
+          {depotValid && <span className="legend-key"><i className="legend-depot" aria-hidden="true">❄</i> Cold depot</span>}
+          {hazards.length > 0 && <span className="legend-key"><i className="legend-hazard" aria-hidden="true">!</i> Live hazards ({hazards.length})</span>}
+        </div>
+      )}
     </article>
   );
 }

@@ -6,6 +6,7 @@ import {
   logout as clearStoredToken,
   requestJson,
   resetDemo as performReset,
+  rerouteShipment,
   shipmentPath,
   websocketUrl,
 } from "../services/api";
@@ -59,6 +60,11 @@ export function useDashboard() {
   const [environmental, setEnvironmental] = useState(null);
   const [queueStatus, setQueueStatus] = useState(null);
   const [rerouteOptions, setRerouteOptions] = useState(null);
+  // Plan B (Patch #7): the latest successful diversion response, used to
+  // override the map's drawn route. Cleared on shipment switch, start,
+  // stop, and demo reset.
+  const [diversion, setDiversion] = useState(null);
+  const [rerouteBusy, setRerouteBusy] = useState(false);
   const [auditStatus, setAuditStatus] = useState(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -166,6 +172,8 @@ export function useDashboard() {
     setAlertError("");
     setSimulationRunning(false);
     setWsTelemetrySeen(false);
+    setDiversion(null);
+    setRerouteBusy(false);
     excursionStartedAt.current = null;
 
     const loadShipmentData = async () => {
@@ -344,16 +352,24 @@ export function useDashboard() {
     }
   }, [selectedId, recordAuthFailure, authFailureText]);
 
-  const startSimulation = () => runSimulationAction(
-    () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
-    "Simulation started",
-    true,
-  );
-  const stopSimulation = () => runSimulationAction(
-    () => requestJson(`/api/simulation/stop?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
-    "Simulation stopped",
-    false,
-  );
+  const startSimulation = () => {
+    // A fresh start rebuilds the original route server-side; any stale
+    // diversion override must not survive into the new run.
+    setDiversion(null);
+    return runSimulationAction(
+      () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
+      "Simulation started",
+      true,
+    );
+  };
+  const stopSimulation = () => {
+    setDiversion(null);
+    return runSimulationAction(
+      () => requestJson(`/api/simulation/stop?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
+      "Simulation stopped",
+      false,
+    );
+  };
   const triggerScenario = (scenarioId) => runSimulationAction(
     () => requestJson("/api/simulation/scenario", {
       method: "POST",
@@ -362,6 +378,29 @@ export function useDashboard() {
     }),
     `${scenarioId.replaceAll("_", " ")} triggered`,
   );
+
+  // Plan B (Patch #7): divert the live shipment to the nearest cold depot.
+  const divertToNearestDepot = useCallback(async () => {
+    if (!selectedId) return;
+    setRerouteBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await rerouteShipment(selectedId, { target_type: "nearest_depot" });
+      setDiversion(result);
+      const kilometres = Number(result?.distance_km);
+      setNotice(
+        Number.isFinite(kilometres)
+          ? `Plan B active — diverting to ${result?.diverted_to} (${kilometres.toFixed(1)} km)`
+          : `Plan B active — diverting to ${result?.diverted_to}`,
+      );
+    } catch (cause) {
+      recordAuthFailure(cause);
+      setError(authFailureText(cause));
+    } finally {
+      setRerouteBusy(false);
+    }
+  }, [selectedId, recordAuthFailure, authFailureText]);
 
   const acknowledgeAlert = async (alertId) => {
     setAcknowledging(alertId);
@@ -483,6 +522,7 @@ export function useDashboard() {
     environmental,
     queueStatus,
     rerouteOptions,
+    diversion,
     auditStatus,
     notice,
     error,
@@ -490,6 +530,7 @@ export function useDashboard() {
     busy,
     simulationRunning,
     telemetryLive: wsTelemetrySeen,
+    rerouteBusy,
     auditBusy,
     acknowledging,
     holdoverRemaining,
@@ -498,6 +539,7 @@ export function useDashboard() {
     startSimulation,
     stopSimulation,
     triggerScenario,
+    divertToNearestDepot,
     acknowledgeAlert,
     verifyAudit,
     authUser,

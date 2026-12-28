@@ -87,6 +87,17 @@ export async function resetDemo() {
   return requestJson("/api/demo/reset", { method: "POST" });
 }
 
+// Plan B (Patch #7): divert the live shipment to the nearest cold depot
+// (or re-path via alternative_route). Operator-gated like the other
+// simulation control actions; 409 when the simulation is not running.
+export async function rerouteShipment(shipmentId, payload = {}) {
+  return requestJson(shipmentPath(shipmentId, "/reroute"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function shipmentPath(shipmentId, suffix = "") {
   return `/api/shipments/${encodeURIComponent(shipmentId)}${suffix}`;
 }

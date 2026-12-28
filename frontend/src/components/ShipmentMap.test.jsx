@@ -159,3 +159,180 @@ describe("ShipmentMap reroute rendering", () => {
     expect(screen.queryByText("REROUTE OPTIONS")).not.toBeInTheDocument();
   });
 });
+
+// --- Patch #4 (hazards) + Patch #7 (Plan B diversion) -------------------
+
+const diversionFixture = {
+  shipment_id: "VAC-CHN-BLR-001",
+  diverted_to: "Sriperumbudur Cold Store",
+  target_type: "nearest_depot",
+  distance_km: 38.7,
+  duration_min: 41.2,
+  // GeoJSON [lon, lat] spliced polyline from the backend.
+  coordinates: [[80.2707, 13.0827], [80.1077, 13.011], [79.9448, 12.9394]],
+  from_location: { lat: 13.0827, lon: 80.2707 },
+  target_coords: { lat: 12.9394, lon: 79.9448 },
+  coordinate_status: "approximate",
+  provenance: { source: "live", fetched_at: null, is_stale: false },
+  audit_entry_id: "audit-divert-1",
+};
+
+describe("ShipmentMap hazard markers (Patch #4)", () => {
+  it("derives markers from live alerts with an interactive popup", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={{ location: { lat: 13.0, lon: 80.0 } }}
+        risk={null}
+        reroute={null}
+        alerts={[{
+          alert_id: "a1",
+          type: "equipment_failure",
+          severity: "critical",
+          message: "Compressor failed.",
+          timestamp: "2026-12-28T12:00:00Z",
+          acknowledged: false,
+          evidence: null,
+        }]}
+      />,
+    );
+    expect(screen.getByText("Refrigeration Failure")).toBeInTheDocument();
+    expect(screen.getByText("CRITICAL")).toBeInTheDocument();
+    expect(screen.getByText("ACTIVE")).toBeInTheDocument();
+    expect(screen.getByText("Compressor failed.")).toBeInTheDocument();
+    // Hazard marker + truck marker.
+    expect(screen.getAllByTestId("marker")).toHaveLength(2);
+    // Legend announces live hazards.
+    expect(screen.getByText(/Live hazards \(1\)/)).toBeInTheDocument();
+  });
+
+  it("surfaces the tamper HMAC/physics evidence in the popup", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={{ location: { lat: 13.0, lon: 80.0 } }}
+        risk={null}
+        reroute={null}
+        alerts={[{
+          alert_id: "a2",
+          type: "tamper_detected",
+          severity: "critical",
+          message: "Reported telemetry contradicts the expected physics state (valid signature — physically inconsistent).",
+          timestamp: "2026-12-28T12:00:00Z",
+          acknowledged: true,
+          evidence: {
+            hmac_valid: true,
+            trust_score: 32,
+            anomalies: [{
+              type: "physics_contradiction",
+              description: "measured 4.0°C vs predicted 9.5°C",
+            }],
+          },
+        }]}
+      />,
+    );
+    expect(screen.getByText("Sensor Tamper Caught")).toBeInTheDocument();
+    expect(screen.getByText(/HMAC valid/)).toBeInTheDocument();
+    expect(screen.getByText("measured 4.0°C vs predicted 9.5°C")).toBeInTheDocument();
+    expect(screen.getByText("ACKNOWLEDGED")).toBeInTheDocument();
+  });
+
+  it("adds a dead-zone marker while signal loss is active", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={{ location: { lat: 13.0, lon: 80.0 } }}
+        risk={null}
+        reroute={null}
+        alerts={[]}
+        queueStatus={{ signal_loss_active: true, queued_count: 3 }}
+      />,
+    );
+    expect(screen.getByText("Dead Zone / Offline Queue")).toBeInTheDocument();
+    expect(screen.getByText(/3 readings buffered offline/)).toBeInTheDocument();
+  });
+});
+
+describe("ShipmentMap Plan B diversion (Patch #7)", () => {
+  it("overrides the drawn route with the diverted polyline", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={{ level: "high" }}
+        reroute={rerouteFixture({
+          alternatives: [{
+            index: 1,
+            distance_km: 340.0,
+            duration_min: 370.0,
+            coordinates: [[80.3, 13.1], [77.6, 12.98]],
+            distance_delta_km: 12.7,
+            duration_delta_min: 15,
+          }],
+        })}
+        diversion={diversionFixture}
+      />,
+    );
+    // Only the diverted polyline is drawn on the map (alternatives are
+    // suppressed while a diversion is active)...
+    const polylines = screen
+      .getAllByTestId("polyline")
+      .map((node) => node.textContent);
+    expect(polylines).toHaveLength(1);
+    expect(polylines[0]).toBe(
+      JSON.stringify([[13.0827, 80.2707], [13.011, 80.1077], [12.9394, 79.9448]]),
+    );
+    // ...but the reroute summary still reports the evaluated options.
+    expect(screen.getByText("ALT 1")).toBeInTheDocument();
+    expect(screen.getByText("Diverted route (Plan B)")).toBeInTheDocument();
+  });
+
+  it("renders the cold depot marker, badge, and diversion notice", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={null}
+        reroute={rerouteFixture()}
+        diversion={diversionFixture}
+      />,
+    );
+    expect(screen.getByText("COLD DEPOT")).toBeInTheDocument();
+    expect(screen.getByText("Sriperumbudur Cold Store")).toBeInTheDocument();
+    expect(screen.getByText("38.7 km from truck")).toBeInTheDocument();
+    expect(screen.getByText("APPROXIMATE")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Plan B active — diverting to Sriperumbudur Cold Store \(38\.7 km\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Cold depot/)).toBeInTheDocument();
+  });
+
+  it("shows a VERIFIED badge for verified depots", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={null}
+        reroute={null}
+        diversion={{ ...diversionFixture, coordinate_status: "verified" }}
+      />,
+    );
+    expect(screen.getByText("VERIFIED")).toBeInTheDocument();
+  });
+
+  it("ignores a diversion without usable geometry", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={null}
+        risk={null}
+        reroute={rerouteFixture()}
+        diversion={{ ...diversionFixture, coordinates: [] }}
+      />,
+    );
+    // Falls back to the reroute-options route; no notice, no depot marker.
+    expect(screen.getAllByTestId("polyline")).toHaveLength(1);
+    expect(screen.queryByText(/Plan B active/)).not.toBeInTheDocument();
+    expect(screen.queryByText("COLD DEPOT")).not.toBeInTheDocument();
+  });
+});

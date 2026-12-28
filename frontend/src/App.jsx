@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AlertPanel } from "./components/AlertPanel";
 import { AuditCard } from "./components/AuditCard";
 import { AuthControl } from "./components/AuthControl";
@@ -25,6 +25,19 @@ export default function App() {
     const savedTheme = window.localStorage.getItem("polaris-theme");
     return themes.some(([value]) => value === savedTheme) ? savedTheme : "light";
   });
+
+  // Plan B (Patch #7): the divert button highlights itself automatically
+  // when risk is high/critical or an equipment-failure / tamper alert is
+  // still open — no external trigger involved.
+  const planBSuggested = useMemo(() => {
+    const level = String(dashboard.risk?.level || "").toLowerCase();
+    if (level === "high" || level === "critical") return true;
+    return dashboard.alerts.some(
+      (alert) =>
+        !alert.acknowledged &&
+        ["equipment_failure", "tamper_detected"].includes(String(alert.type || "")),
+    );
+  }, [dashboard.risk, dashboard.alerts]);
   const shipmentServiceUnavailable = dashboard.error?.startsWith("Unable to load shipments:");
   const monitoringLabel = dashboard.telemetryStatus === "connected"
     ? "Live monitoring"
@@ -122,10 +135,14 @@ export default function App() {
           onStop={dashboard.stopSimulation}
           onScenario={dashboard.triggerScenario}
           onReset={dashboard.resetDemo}
+          onDivert={dashboard.divertToNearestDepot}
           simulationRunning={dashboard.simulationRunning}
           telemetryLive={dashboard.telemetryLive}
           busy={dashboard.busy}
           resetBusy={dashboard.resetBusy}
+          divertBusy={dashboard.rerouteBusy}
+          divertSuggested={planBSuggested}
+          diversionActive={Boolean(dashboard.diversion)}
         />
 
         <EnvironmentalStrip data={dashboard.environmental} />
@@ -136,6 +153,9 @@ export default function App() {
             reading={dashboard.reading}
             risk={dashboard.risk}
             reroute={dashboard.rerouteOptions}
+            alerts={dashboard.alerts}
+            queueStatus={dashboard.queueStatus}
+            diversion={dashboard.diversion}
           />
           <div className="side-column">
             <TelemetryOverview
