@@ -1,20 +1,19 @@
+
 """
 Thermal physics model for POLARIS cold-chain simulation.
 
-Implements a simplified lumped thermal model:
-    C_eff × dT/dt = UA(T_ambient - T) - Q_cooling + Q_door
+Lumped thermal model:
+    C_eff * dT/dt = UA(T_ambient - T)
+                   - Q_cooling
+                   + Q_door
+                   + Q_solar
+                   + Q_respiration
 
-Where:
-    C_eff: Effective thermal capacity of container + cargo (J/K)
-    UA: Overall heat transfer coefficient (W/K)
-    T_ambient: External ambient temperature (°C)
-    T: Internal temperature (°C)
-    Q_cooling: Refrigeration cooling capacity (W)
-    Q_door: Door-opening heat influx (W)
+Uses an exact exponential solution for constant environmental conditions
+during each time step.
 
-NOTE: Parameter values are based on typical refrigerated transport literature
-and are approximations for simulation purposes. They are not authoritative
-scientific measurements for specific container models.
+All parameter values are simulation approximations, not authoritative
+measurements for specific container models.
 """
 
 import math
@@ -39,144 +38,197 @@ class DoorState(Enum):
 
 @dataclass
 class ThermalParameters:
-    """
-    Thermal parameters for a refrigerated container.
-    
-    All units are SI-based:
-    - Temperature: Celsius (°C)
-    - Time: seconds (s)
-    - Heat: Watts (W) = Joules/second
-    - Thermal capacity: Joules per Kelvin (J/K)
-    - Heat transfer: Watts per Kelvin (W/K)
-    """
-    
-    # Container thermal capacity (J/K)
-    # Typical: 20m³ container with insulated walls
-    # Based on steel walls + air + cargo mass
-    container_thermal_capacity: float = 50000.0  # 50 kJ/K
-    
-    # Cargo thermal capacity (J/K)
-    # Varies by cargo type
-    cargo_thermal_capacity: float = 100000.0  # 100 kJ/K (typical for vaccines)
-    
-    # Overall heat transfer coefficient (W/K)
-    # UA = U × A where U is heat transfer coefficient (W/m²·K)
-    # and A is surface area (m²)
-    # Typical insulated container: U ≈ 0.4 W/m²·K, A ≈ 50 m²
-    overall_heat_transfer_coefficient: float = 20.0  # W/K
-    
-    # Refrigeration cooling capacity (W)
-    # Typical refrigerated truck: 2000-5000 W
-    cooling_capacity: float = 3000.0  # W
-    
-    # Door opening heat influx (W)
-    # When door is open, warm air enters
-    # Typical: 500-2000 W depending on door size and ambient conditions
-    door_heat_influx: float = 1000.0  # W
-    
-    # Degraded cooling efficiency (0-1)
-    # When compressor is degraded, cooling capacity is reduced
+    """Thermal parameters for a refrigerated container."""
+
+    container_thermal_capacity: float = 50000.0
+    cargo_thermal_capacity: float = 100000.0
+    overall_heat_transfer_coefficient: float = 20.0
+    cooling_capacity: float = 3000.0
+    door_heat_influx: float = 1000.0
     degraded_cooling_factor: float = 0.5
-    
-    def get_effective_thermal_capacity(self) -> float:
-        """Get total effective thermal capacity (container + cargo)."""
-        return self.container_thermal_capacity + self.cargo_thermal_capacity
-    
+
+    def get_effective_thermal_capacity(
+        self,
+        cargo_thermal_capacity: Optional[float] = None,
+    ) -> float:
+        """
+        Get total effective thermal capacity in J/K.
+
+        If a cargo-specific capacity is supplied, it replaces the
+        default cargo capacity. Container capacity is always retained.
+        """
+        cargo_capacity = (
+            self.cargo_thermal_capacity
+            if cargo_thermal_capacity is None
+            else cargo_thermal_capacity
+        )
+
+        return self.container_thermal_capacity + cargo_capacity
+
     def get_cooling_rate(self, compressor_state: CompressorState) -> float:
-        """Get cooling rate in Watts based on compressor state."""
+        """Get cooling capacity in Watts."""
         if compressor_state == CompressorState.WORKING:
             return self.cooling_capacity
-        elif compressor_state == CompressorState.DEGRADED:
+
+        if compressor_state == CompressorState.DEGRADED:
             return self.cooling_capacity * self.degraded_cooling_factor
-        else:  # OFF or FAILED
-            return 0.0
-    
-    def get_door_heat_load(self, door_state: DoorState, ambient_temp: float, 
-                           internal_temp: float) -> float:
-        """
-        Get door heat influx in Watts.
-        
-        Heat influx is proportional to temperature difference and door state.
-        """
+
+        return 0.0
+
+    def get_door_heat_load(
+        self,
+        door_state: DoorState,
+        ambient_temp: float,
+        internal_temp: float,
+    ) -> float:
+        """Get door heat influx in Watts."""
         if door_state != DoorState.OPEN:
             return 0.0
-        
-        # Heat influx increases with temperature difference
-        temp_diff = max(0, ambient_temp - internal_temp)
-        return self.door_heat_influx * (temp_diff / 20.0)  # Normalized to 20°C diff
+
+        temp_diff = max(0.0, ambient_temp - internal_temp)
+        return self.door_heat_influx * (temp_diff / 20.0)
 
 
 class ThermalModel:
     """
     Simplified lumped thermal model for refrigerated containers.
-    
-    This model simulates temperature evolution based on:
-    - Ambient temperature (external environment)
-    - Refrigeration state (compressor working/degraded/failed)
-    - Door state (open/closed)
-    - Container and cargo thermal properties
-    
-    The model uses Euler integration with a configurable time step.
+
+    Supports:
+    - Ambient heat transfer
+    - Compressor cooling
+    - Door-opening heat influx
+    - Optional solar heat input
+    - Optional cargo respiration heat
+    - Cargo-specific thermal capacity
+    - Exact exponential integration for constant conditions
     """
-    
-    def __init__(self, parameters: Optional[ThermalParameters] = None):
-        """
-        Initialize thermal model with parameters.
-        
-        Args:
-            parameters: Thermal parameters. If None, uses defaults.
-        """
+
+    def __init__(
+        self,
+        parameters: Optional[ThermalParameters] = None,
+    ):
         self.parameters = parameters or ThermalParameters()
-        self._noise_stddev = 0.1  # Standard deviation for sensor noise (°C)
-    
+        self._noise_stddev = 0.1
+
     def calculate_temperature_step(
         self,
         current_temp: float,
         ambient_temp: float,
         compressor_state: CompressorState,
         door_state: DoorState,
-        time_step: float
+        time_step: float,
+        solar_heat_load: float = 0.0,
+        respiration_heat: float = 0.0,
+        cargo_thermal_capacity: Optional[float] = None,
     ) -> float:
         """
-        Calculate temperature after a time step using the thermal model.
-        
-        Equation: C_eff × dT/dt = UA(T_ambient - T) - Q_cooling + Q_door
-        
-        Rearranged: dT/dt = [UA(T_ambient - T) - Q_cooling + Q_door] / C_eff
-        
+        Calculate temperature after one time step.
+
         Args:
-            current_temp: Current internal temperature (°C)
-            ambient_temp: External ambient temperature (°C)
-            compressor_state: Current compressor state
-            door_state: Current door state
-            time_step: Time step in seconds
-            
+            current_temp: Current internal temperature (°C).
+            ambient_temp: External temperature (°C).
+            compressor_state: Current compressor state.
+            door_state: Current door state.
+            time_step: Duration in seconds.
+            solar_heat_load: Solar heat entering the container (W).
+            respiration_heat: Heat generated by cargo (W).
+            cargo_thermal_capacity: Optional cargo thermal capacity (J/K).
+                Replaces the default cargo capacity when supplied.
+
         Returns:
-            New temperature after time step (°C)
+            Updated internal temperature (°C).
         """
+        if not math.isfinite(time_step) or time_step < 0:
+            raise ValueError("time_step must be finite and non-negative")
+
+        if time_step == 0:
+            return current_temp
+
+        for name, value in (
+            ("solar_heat_load", solar_heat_load),
+            ("respiration_heat", respiration_heat),
+        ):
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(
+                    f"{name} must be finite and non-negative"
+                )
+
+        if cargo_thermal_capacity is not None:
+            if (
+                not math.isfinite(cargo_thermal_capacity)
+                or cargo_thermal_capacity <= 0
+            ):
+                raise ValueError(
+                    "cargo_thermal_capacity must be finite and positive"
+                )
+
         params = self.parameters
-        
-        # Effective thermal capacity
-        c_eff = params.get_effective_thermal_capacity()
-        
-        # Heat transfer from ambient (positive when ambient > internal)
-        ua_term = params.overall_heat_transfer_coefficient * (ambient_temp - current_temp)
-        
-        # Cooling from refrigeration (negative, removes heat)
-        cooling_rate = params.get_cooling_rate(compressor_state)
-        q_cooling = cooling_rate
-        
-        # Door heat influx (positive, adds heat when door is open)
-        q_door = params.get_door_heat_load(door_state, ambient_temp, current_temp)
-        
-        # Temperature change rate
-        dt = (ua_term - q_cooling + q_door) / c_eff
-        
-        # Update temperature
-        new_temp = current_temp + dt * time_step
-        
+        capacity = params.get_effective_thermal_capacity(
+            cargo_thermal_capacity
+        )
+
+        if not math.isfinite(capacity) or capacity <= 0:
+            raise ValueError("Effective thermal capacity must be positive")
+
+        ua = params.overall_heat_transfer_coefficient
+
+        if not math.isfinite(ua) or ua < 0:
+            raise ValueError(
+                "Overall heat transfer coefficient must be finite "
+                "and non-negative"
+            )
+
+        # Door heat influx is proportional to the temperature difference.
+        # Represent it as an additional heat-transfer coefficient.
+        door_ua = 0.0
+
+        if (
+            door_state == DoorState.OPEN
+            and ambient_temp > current_temp
+        ):
+            if (
+                not math.isfinite(params.door_heat_influx)
+                or params.door_heat_influx < 0
+            ):
+                raise ValueError(
+                    "Door heat influx must be finite and non-negative"
+                )
+
+            door_ua = params.door_heat_influx / 20.0
+
+        total_ua = ua + door_ua
+        cooling = params.get_cooling_rate(compressor_state)
+
+        # Positive loads add heat; cooling removes heat.
+        additional_heat = (
+            solar_heat_load
+            + respiration_heat
+            - cooling
+        )
+
+        # Exact solution of:
+        # C * dT/dt = UA * (Tambient - T) + additional_heat
+        if total_ua > 0:
+            equilibrium_temp = (
+                total_ua * ambient_temp + additional_heat
+            ) / total_ua
+
+            decay = math.exp(
+                -(total_ua / capacity) * time_step
+            )
+
+            new_temp = (
+                equilibrium_temp
+                + (current_temp - equilibrium_temp) * decay
+            )
+        else:
+            new_temp = (
+                current_temp
+                + (additional_heat / capacity) * time_step
+            )
+
         return new_temp
-    
+
     def simulate_trajectory(
         self,
         initial_temp: float,
@@ -184,35 +236,41 @@ class ThermalModel:
         compressor_state: CompressorState,
         door_state: DoorState,
         duration: float,
-        time_step: float = 1.0
+        time_step: float = 1.0,
+        solar_heat_load: float = 0.0,
+        respiration_heat: float = 0.0,
+        cargo_thermal_capacity: Optional[float] = None,
     ) -> list:
-        """
-        Simulate temperature trajectory over time.
-        
-        Args:
-            initial_temp: Initial internal temperature (°C)
-            ambient_temp: External ambient temperature (°C)
-            compressor_state: Compressor state throughout simulation
-            door_state: Door state throughout simulation
-            duration: Total simulation duration (seconds)
-            time_step: Time step for integration (seconds)
-            
-        Returns:
-            List of (time, temperature) tuples
-        """
+        """Simulate a temperature trajectory over time."""
+        if not math.isfinite(duration) or duration < 0:
+            raise ValueError("duration must be finite and non-negative")
+
+        if not math.isfinite(time_step) or time_step <= 0:
+            raise ValueError("time_step must be finite and positive")
+
         trajectory = []
         temp = initial_temp
         elapsed = 0.0
-        
+
         while elapsed < duration:
+            step = min(time_step, duration - elapsed)
+
             temp = self.calculate_temperature_step(
-                temp, ambient_temp, compressor_state, door_state, time_step
+                temp,
+                ambient_temp,
+                compressor_state,
+                door_state,
+                step,
+                solar_heat_load,
+                respiration_heat,
+                cargo_thermal_capacity,
             )
+
             trajectory.append((elapsed, temp))
-            elapsed += time_step
-        
+            elapsed += step
+
         return trajectory
-    
+
     def predict_holdover_time(
         self,
         current_temp: float,
@@ -221,76 +279,65 @@ class ThermalModel:
         door_state: DoorState,
         max_temp: float,
         max_duration: float = 3600.0,
-        time_step: float = 1.0
+        time_step: float = 1.0,
+        solar_heat_load: float = 0.0,
+        respiration_heat: float = 0.0,
+        cargo_thermal_capacity: Optional[float] = None,
     ) -> Optional[float]:
         """
-        Predict how long the container can stay below max_temp.
-        
-        Args:
-            current_temp: Current internal temperature (°C)
-            ambient_temp: External ambient temperature (°C)
-            compressor_state: Current compressor state
-            door_state: Current door state
-            max_temp: Maximum safe temperature (°C)
-            max_duration: Maximum prediction duration (seconds)
-            time_step: Time step for simulation (seconds)
-            
-        Returns:
-            Time in seconds until temperature exceeds max_temp, or None if
-            temperature never exceeds max_temp within max_duration
+        Predict time until the upper safe temperature is reached.
+
+        Returns None if the limit is not reached within max_duration.
         """
+        if not math.isfinite(max_duration) or max_duration < 0:
+            raise ValueError(
+                "max_duration must be finite and non-negative"
+            )
+
+        if not math.isfinite(time_step) or time_step <= 0:
+            raise ValueError("time_step must be finite and positive")
+
         temp = current_temp
         elapsed = 0.0
-        
+
         while elapsed < max_duration:
+            step = min(time_step, max_duration - elapsed)
+
             temp = self.calculate_temperature_step(
-                temp, ambient_temp, compressor_state, door_state, time_step
+                temp,
+                ambient_temp,
+                compressor_state,
+                door_state,
+                step,
+                solar_heat_load,
+                respiration_heat,
+                cargo_thermal_capacity,
             )
-            
+
+            elapsed += step
+
             if temp >= max_temp:
                 return elapsed
-            
-            elapsed += time_step
-        
-        return None  # Never exceeded max_temp
-    
+
+        return None
+
     def add_sensor_noise(self, temperature: float) -> float:
-        """
-        Add realistic sensor noise to temperature reading.
-        
-        Args:
-            temperature: True temperature (°C)
-            
-        Returns:
-            Temperature with noise (°C)
-        """
+        """Add realistic random sensor noise."""
         import random
+
         noise = random.gauss(0, self._noise_stddev)
         return temperature + noise
-    
+
     def validate_physics(
         self,
         measured_temp: float,
         predicted_temp: float,
-        tolerance: float = 2.0
+        tolerance: float = 2.0,
     ) -> dict:
-        """
-        Validate measured temperature against physics prediction.
-        
-        This is used for anomaly detection - if a sensor reports a temperature
-        that contradicts the physics model, it may be tampered with.
-        
-        Args:
-            measured_temp: Temperature reported by sensor (°C)
-            predicted_temp: Temperature predicted by physics model (°C)
-            tolerance: Acceptable deviation (°C)
-            
-        Returns:
-            Dictionary with validation results
-        """
+        """Validate measured temperature against a prediction."""
         deviation = abs(measured_temp - predicted_temp)
         is_valid = deviation <= tolerance
-        
+
         return {
             "valid": is_valid,
             "deviation": deviation,
@@ -298,6 +345,9 @@ class ThermalModel:
             "reason": (
                 f"Measurement within {tolerance}°C of prediction"
                 if is_valid
-                else f"Measurement deviates {deviation:.2f}°C from prediction"
-            )
+                else (
+                    f"Measurement deviates "
+                    f"{deviation:.2f}°C from prediction"
+                )
+            ),
         }
