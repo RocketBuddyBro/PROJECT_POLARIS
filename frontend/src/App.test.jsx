@@ -60,6 +60,8 @@ function mockJsonResponse(data, status = 200) {
 describe("POLARIS dashboard", () => {
   beforeEach(() => {
     MockWebSocket.instances = [];
+    window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
     globalThis.fetch = vi.fn((url, options = {}) => {
       if (url.endsWith("/api/shipments")) return mockJsonResponse([shipment]);
       if (url.includes("/acknowledge")) return mockJsonResponse({ status: "acknowledged" });
@@ -72,6 +74,16 @@ describe("POLARIS dashboard", () => {
       }
       throw new Error(`Unexpected request: ${url} ${options.method || "GET"}`);
     });
+  });
+
+  it("switches themes and remembers the selection", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Color theme" }), "aurora");
+
+    expect(document.documentElement).toHaveAttribute("data-theme", "aurora");
+    expect(window.localStorage.getItem("polaris-theme")).toBe("aurora");
   });
 
   it("loads shipments and displays live telemetry", async () => {
