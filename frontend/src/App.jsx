@@ -79,6 +79,7 @@ export default function App() {
             <div className="connection-stack" aria-live="polite">
               <ConnectionIndicator label="Telemetry" status={dashboard.telemetryStatus} />
               <ConnectionIndicator label="Alerts" status={dashboard.alertsSocketStatus} />
+              <QueueIndicator status={dashboard.queueStatus} />
             </div>
           </div>
         </header>
@@ -124,6 +125,7 @@ export default function App() {
             shipment={dashboard.shipment}
             reading={dashboard.reading}
             risk={dashboard.risk}
+            reroute={dashboard.rerouteOptions}
           />
           <div className="side-column">
             <TelemetryOverview
@@ -183,6 +185,44 @@ function ConnectionIndicator({ label, status }) {
     <span className={`connection connection-${status}`}>
       <i aria-hidden="true" />
       {label} {descriptions[status] || "OFFLINE"}
+    </span>
+  );
+}
+
+// Offline-queue badge (Phase 4): reuses the connection pill vocabulary so
+// it inherits every theme. Sequence/total details live in the tooltip to
+// keep the topbar uncluttered.
+function QueueIndicator({ status }) {
+  let stateClass = "";
+  let text = "WAITING";
+  if (status) {
+    const queued = Number(status.queued_count) || 0;
+    if (status.signal_loss_active) {
+      stateClass = "connection-disconnected";
+      text = `SIGNAL LOSS · ${queued} queued`;
+    } else if (queued > 0) {
+      stateClass = "connection-reconnecting";
+      text = `SYNCING · ${queued} queued`;
+    } else {
+      stateClass = "connection-connected";
+      text = "SYNCED";
+    }
+  }
+  const details = [];
+  if (status?.next_sequence_number != null) {
+    details.push(`next sequence ${status.next_sequence_number}`);
+  }
+  if (status?.total_queued_all_shipments) {
+    details.push(`${status.total_queued_all_shipments} queued overall`);
+  }
+
+  return (
+    <span
+      className={`connection ${stateClass}`.trim()}
+      title={details.length ? details.join(" · ") : undefined}
+    >
+      <i aria-hidden="true" />
+      Queue {text}
     </span>
   );
 }

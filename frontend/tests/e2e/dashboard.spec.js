@@ -65,6 +65,36 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  await page.route("**/api/shipments/*/queue-status", (route) =>
+    route.fulfill({
+      json: {
+        shipment_id: shipment.shipment_id,
+        signal_loss_active: false,
+        queued_count: 0,
+        oldest_queued_at: null,
+        newest_queued_at: null,
+        next_sequence_number: null,
+        total_queued_all_shipments: 0,
+      },
+    }),
+  );
+  await page.route("**/api/shipments/*/reroute-options**", (route) =>
+    route.fulfill({
+      json: {
+        shipment_id: shipment.shipment_id,
+        origin: shipment.origin,
+        destination: shipment.destination,
+        current_route: {
+          distance_km: 291.4,
+          duration_min: 320.5,
+          coordinates: [[80.2707, 13.0827], [77.5946, 12.9716]],
+        },
+        alternatives: [],
+        max_alternatives_requested: 2,
+        provenance: { source: "live", fetched_at: new Date().toISOString(), is_stale: false },
+      },
+    }),
+  );
   // Intelligence endpoints are deliberately left unfulfilled to prove the
   // dashboard degrades gracefully; abort them deterministically so the
   // fallback assertions hold whether or not a backend happens to be running.
@@ -99,6 +129,9 @@ test("shows shipments and core controls", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Start simulation" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Verify audit chain" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cooler failure" })).toBeVisible();
+  await expect(page.getByText(/Queue SYNCED/)).toBeVisible();
+  await expect(page.getByText("No alternative routes returned")).toBeVisible();
+  await expect(page.locator(".reroute-summary .freshness-live")).toBeVisible();
   await expect(page.getByText("4.4°C")).toBeVisible();
   await expect(page.getByText("FALLBACK", { exact: true })).toBeVisible();
   await expect(page.getByText("local estimate", { exact: true })).toBeVisible();

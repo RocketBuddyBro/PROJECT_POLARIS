@@ -57,23 +57,58 @@ function mockJsonResponse(data, status = 200) {
   });
 }
 
+const queueDefaults = {
+  shipment_id: "VAC-CHN-BLR-001",
+  signal_loss_active: false,
+  queued_count: 0,
+  oldest_queued_at: null,
+  newest_queued_at: null,
+  next_sequence_number: null,
+  total_queued_all_shipments: 0,
+};
+
+const rerouteDefaults = {
+  shipment_id: "VAC-CHN-BLR-001",
+  origin: shipment.origin,
+  destination: shipment.destination,
+  current_route: {
+    distance_km: 291.4,
+    duration_min: 320.5,
+    coordinates: [[80.2707, 13.0827], [77.5946, 12.9716]],
+  },
+  alternatives: [],
+  max_alternatives_requested: 2,
+  provenance: { source: "live", fetched_at: "2026-12-28T12:00:00", is_stale: false },
+};
+
+// Central fetch mock: sensible Phase 4 defaults (empty queue, live reroute
+// with no alternatives) with per-test overrides keyed by URL substring.
+function createFetchMock(overrides = {}) {
+  return vi.fn((url, options = {}) => {
+    for (const [marker, data] of Object.entries(overrides)) {
+      if (url.includes(marker)) return mockJsonResponse(data);
+    }
+    if (url.endsWith("/api/shipments")) return mockJsonResponse([shipment]);
+    if (url.includes("/queue-status")) return mockJsonResponse(queueDefaults);
+    if (url.includes("/reroute-options")) return mockJsonResponse(rerouteDefaults);
+    if (url.includes("/acknowledge")) return mockJsonResponse({ status: "acknowledged" });
+    if (url.includes("/api/alerts")) return mockJsonResponse([]);
+    if (url.includes("/api/simulation/start")) return mockJsonResponse({ status: "started" });
+    if (url.includes("/api/simulation/stop")) return mockJsonResponse({ status: "stopped" });
+    if (url.includes("/api/simulation/scenario")) return mockJsonResponse({ status: "triggered" });
+    if (url.includes("/api/audit/verify")) {
+      return mockJsonResponse({ valid: true, entries_checked: 12, broken_at: null, reason: null });
+    }
+    throw new Error(`Unexpected request: ${url} ${options.method || "GET"}`);
+  });
+}
+
 describe("POLARIS dashboard", () => {
   beforeEach(() => {
     MockWebSocket.instances = [];
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
-    globalThis.fetch = vi.fn((url, options = {}) => {
-      if (url.endsWith("/api/shipments")) return mockJsonResponse([shipment]);
-      if (url.includes("/acknowledge")) return mockJsonResponse({ status: "acknowledged" });
-      if (url.includes("/api/alerts")) return mockJsonResponse([]);
-      if (url.includes("/api/simulation/start")) return mockJsonResponse({ status: "started" });
-      if (url.includes("/api/simulation/stop")) return mockJsonResponse({ status: "stopped" });
-      if (url.includes("/api/simulation/scenario")) return mockJsonResponse({ status: "triggered" });
-      if (url.includes("/api/audit/verify")) {
-        return mockJsonResponse({ valid: true, entries_checked: 12, broken_at: null, reason: null });
-      }
-      throw new Error(`Unexpected request: ${url} ${options.method || "GET"}`);
-    });
+    globalThis.fetch = createFetchMock();
   });
 
   it("switches themes and remembers the selection", async () => {
@@ -266,5 +301,50 @@ describe("POLARIS dashboard", () => {
     expect(screen.getByText("high", { selector: ".environment-metric strong" })).toBeInTheDocument();
     expect(screen.getByText("VALID HMAC · PHYSICALLY IMPOSSIBLE READING")).toBeInTheDocument();
     expect(screen.getByText("30 / 30")).toBeInTheDocument();
+  });
+
+  it("shows the synced offline-queue badge and empty reroute state by default", async () => {
+    render(<App />);
+
+    expect(await screen.findByText(/Queue SYNCED/)).toBeInTheDocument();
+    expect(screen.getByText("No alternative routes returned")).toBeInTheDocument();
+    expect(screen.getByText("live", { exact: true })).toBeInTheDocument();
+  });
+
+  it("shows the signal-loss offline-queue badge with the queued count", async () => {
+    globalThis.fetch = createFetchMock({
+      "/queue-status": {
+        ...queueDefaults,
+        signal_loss_active: true,
+        queued_count: 4,
+        next_sequence_number: 12,
+        total_queued_all_shipments: 4,
+      },
+    });
+    render(<App />);
+
+    expect(await screen.findByText(/SIGNAL LOSS · 4 queued/)).toBeInTheDocument();
+  });
+
+  it("renders reroute alternatives with deltas and provenance", async () => {
+    globalThis.fetch = createFetchMock({
+      "/reroute-options": {
+        ...rerouteDefaults,
+        alternatives: [
+          {
+            index: 1,
+            distance_km: 310.2,
+            duration_min: 340.0,
+            coordinates: [[80.3, 13.1], [77.6, 12.98]],
+            distance_delta_km: 18.8,
+            duration_delta_min: 19.5,
+          },
+        ],
+      },
+    });
+    render(<App />);
+
+    expect(await screen.findByText("ALT 1")).toBeInTheDocument();
+    expect(screen.getByText("+18.8 km · +19.5 min")).toBeInTheDocument();
   });
 });

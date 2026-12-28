@@ -1676,3 +1676,44 @@ body {
     flex-direction: column;
   }
 }
+
+/* Pass 2 (additive): reroute summary inside the map card. Queue badge
+   reuses the existing .connection pill classes; provenance chips reuse
+   .freshness-*. Only the summary layout below is new. */
+.reroute-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.reroute-caption {
+  color: var(--dim);
+  font: 500 0.58rem ui-monospace, "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+
+.reroute-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--muted);
+  font: 500 0.62rem ui-monospace, "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.reroute-row i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.reroute-row b {
+  color: var(--dim);
+  font-weight: 600;
+}

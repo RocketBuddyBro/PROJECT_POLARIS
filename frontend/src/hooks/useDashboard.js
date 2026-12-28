@@ -48,6 +48,8 @@ export function useDashboard() {
   const [riskService, setRiskService] = useState(null);
   const [recommendations, setRecommendations] = useState(null);
   const [environmental, setEnvironmental] = useState(null);
+  const [queueStatus, setQueueStatus] = useState(null);
+  const [rerouteOptions, setRerouteOptions] = useState(null);
   const [auditStatus, setAuditStatus] = useState(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -118,6 +120,7 @@ export function useDashboard() {
     setRiskService(null);
     setRecommendations(null);
     setEnvironmental(null);
+    setRerouteOptions(null);
     setAuditStatus(null);
     setAlertError("");
     setSimulationRunning(false);
@@ -131,6 +134,7 @@ export function useDashboard() {
         requestJson(`${shipmentPath(selectedId, "/risk")}`),
         requestJson(`${shipmentPath(selectedId, "/recommendations")}`),
         requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
+        requestJson(shipmentPath(selectedId, "/reroute-options?max_alternatives=2")),
       ]);
       if (!active) return;
       if (results[0].status === "fulfilled") {
@@ -142,6 +146,7 @@ export function useDashboard() {
       setRiskService(results[2].status === "fulfilled" ? results[2].value : null);
       setRecommendations(results[3].status === "fulfilled" ? unwrapList(results[3].value) : null);
       setEnvironmental(results[4].status === "fulfilled" ? results[4].value : null);
+      setRerouteOptions(results[5].status === "fulfilled" ? results[5].value : null);
     };
 
     loadShipmentData();
@@ -157,21 +162,46 @@ export function useDashboard() {
       }
     }, 12000);
     const intelligenceTimer = window.setInterval(async () => {
-      const [riskResult, recommendationResult, environmentalResult] = await Promise.allSettled([
+      const [riskResult, recommendationResult, environmentalResult, rerouteResult] = await Promise.allSettled([
         requestJson(shipmentPath(selectedId, "/risk")),
         requestJson(shipmentPath(selectedId, "/recommendations")),
         requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
+        requestJson(shipmentPath(selectedId, "/reroute-options?max_alternatives=2")),
       ]);
       if (!active) return;
       setRiskService(riskResult.status === "fulfilled" ? riskResult.value : null);
       setRecommendations(recommendationResult.status === "fulfilled" ? unwrapList(recommendationResult.value) : null);
       setEnvironmental(environmentalResult.status === "fulfilled" ? environmentalResult.value : null);
+      setRerouteOptions(rerouteResult.status === "fulfilled" ? rerouteResult.value : null);
     }, 30000);
 
     return () => {
       active = false;
       window.clearInterval(alertsTimer);
       window.clearInterval(intelligenceTimer);
+    };
+  }, [selectedId]);
+
+  // Offline-queue badge (Phase 4): poll alongside telemetry and clean up
+  // on unmount / shipment switch. A transient failure keeps the last
+  // known status instead of flickering the badge.
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    let active = true;
+    setQueueStatus(null);
+    const loadQueueStatus = async () => {
+      try {
+        const status = await requestJson(shipmentPath(selectedId, "/queue-status"));
+        if (active) setQueueStatus(status);
+      } catch {
+        // Keep the last known status; the badge simply holds.
+      }
+    };
+    loadQueueStatus();
+    const timer = window.setInterval(loadQueueStatus, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
     };
   }, [selectedId]);
 
@@ -316,6 +346,8 @@ export function useDashboard() {
     risk,
     recommendations: displayedRecommendations,
     environmental,
+    queueStatus,
+    rerouteOptions,
     auditStatus,
     notice,
     error,
