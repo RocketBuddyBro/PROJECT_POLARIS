@@ -120,7 +120,8 @@ class SimulationEngine:
         self,
         shipment: Shipment,
         initial_temp: float = 4.0,
-        ambient_temp: float = 32.0
+        ambient_temp: float = 32.0,
+        initial_sequence_number: int = 0,
     ) -> SimulationState:
         """
         Start a new shipment simulation.
@@ -154,7 +155,7 @@ class SimulationEngine:
             route_progress=0.0,
             start_time=datetime.utcnow(),
             elapsed_time=0.0,
-            sequence_number=0,
+            sequence_number=initial_sequence_number,
             location=shipment.origin
         )
         

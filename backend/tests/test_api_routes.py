@@ -1,9 +1,13 @@
 """Integration tests for the FastAPI control routes."""
 
+import asyncio
+from datetime import datetime, timedelta
+
 from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.main import app
+from app.models.sensor import SensorReading
 
 
 def test_control_routes_start_simulation_and_trigger_scenario(tmp_path, monkeypatch):
@@ -42,6 +46,46 @@ def test_control_routes_start_simulation_and_trigger_scenario(tmp_path, monkeypa
         audit = client.get("/api/audit/verify")
         assert audit.status_code == 200
         assert audit.json()["valid"] is True
+
+
+def test_restarting_simulation_continues_telemetry_sequence(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        f"sqlite:///{tmp_path / 'restart-sequence.db'}",
+    )
+
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        shipment_id = "VAC-CHN-BLR-001"
+        shipment = runtime.get_shipment(shipment_id)
+        previous = SensorReading(
+            reading_id="read-before-restart",
+            shipment_id=shipment_id,
+            timestamp=datetime.utcnow() - timedelta(seconds=5),
+            temperature=5.0,
+            humidity=65.0,
+            location=shipment.origin,
+            sequence_number=368,
+        )
+        asyncio.run(runtime.handle_telemetry(previous))
+
+        started = client.post(
+            "/api/simulation/start",
+            params={"shipment_id": shipment_id},
+        )
+
+        assert started.status_code == 200
+        state = runtime.engine.get_simulation(shipment_id)
+        assert state.sequence_number == 368
+
+        runtime.engine._update_simulation(state)
+        resumed = runtime.engine.generate_telemetry(state)
+        asyncio.run(runtime.handle_telemetry(resumed))
+
+        assert resumed.sequence_number == 369
+        assert runtime.replay_detector.is_sequence_accepted(shipment_id, 369)
+        assert runtime.list_readings(shipment_id, limit=1)[0].sequence_number == 369
 
 
 def test_demo_fast_forward_moves_active_simulation_to_destination(tmp_path, monkeypatch):

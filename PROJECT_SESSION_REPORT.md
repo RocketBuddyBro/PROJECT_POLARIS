@@ -296,6 +296,34 @@ Updated validation:
 - Playwright Chromium: `4` browser tests passed.
 - Frontend production build: passed.
 
+## Follow-up: Truck Movement Stall Fix
+
+### Diagnosis and fix
+
+`PRD-MUM-DEL-002` appeared stalled because starting its simulation reset the
+engine sequence number to zero, while replay detection still remembered the
+shipment's previously accepted readings. The new readings were rejected until
+the sequence caught up with the saved history.
+
+The simulation start route now seeds the engine with the latest saved sequence
+number, so a restart continues with the next reading instead of replaying old
+sequence numbers. The behavior is covered by
+`backend/tests/test_api_routes.py`, and the simulation endpoint documentation
+was updated in `backend/README.md`.
+
+### Verification
+
+- `pytest backend\tests\test_api_routes.py -q`: 4 passed.
+- Live telemetry resumed after sequence 368, with sequence numbers and
+  `route_progress` advancing and GPS coordinates changing along the route.
+- The shipment reached route progress `1.0` at its Delhi destination, and the
+  dashboard displayed the destination confirmation popup.
+- The backend health endpoint reported healthy and the frontend returned HTTP
+  200 during verification.
+
+Restarting the backend clears in-memory simulation state. The PRD shipment was
+restarted and verified; the VAC shipment was left inactive.
+
 ## Readiness Assessment
 
 ### Overall: approximately 90%

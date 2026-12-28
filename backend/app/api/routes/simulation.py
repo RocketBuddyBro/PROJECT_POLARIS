@@ -49,8 +49,18 @@ async def start_simulation(
     # Plan B suggestion at t=0 with no scenario involved.
     spec = shipment.holdover_spec
     initial_temp = (spec.min_temp + spec.max_temp) / 2.0
+    latest_readings = runtime.list_readings(shipment_id, limit=1)
+    latest_sequence_number = (
+        latest_readings[0].sequence_number
+        if latest_readings and latest_readings[0].sequence_number is not None
+        else 0
+    )
 
-    runtime.engine.start_simulation(shipment, initial_temp=initial_temp)
+    runtime.engine.start_simulation(
+        shipment,
+        initial_temp=initial_temp,
+        initial_sequence_number=latest_sequence_number,
+    )
     return {
         "status": "started",
         "shipment_id": shipment_id,
