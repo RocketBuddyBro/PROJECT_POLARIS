@@ -223,11 +223,11 @@ See [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md), [docs/PROJECT_STRUCTURE.md](
 
 ## Contributors
 
-- **Chris** (`RocketBuddyBro`) — architecture, Phase 3 intelligence/external/security pipeline, Phase 4 offline queue/auth/rerouting/demo ops, cross-sensor validation, webhooks, launcher scripts, QA & integration
+- **Chris Darius Fredrick** (`RocketBuddyBro`) — architecture, Phase 3 intelligence/external/security pipeline, Phase 4 offline queue/auth/rerouting/demo ops, cross-sensor validation, webhooks, launcher scripts, QA & integration
 - **Mugilan Srinivasan** — modular React control-room dashboard, 4-theme UI redesign, Vitest & Playwright tests, depot-checkpoint resume & journey progress bar
-- **VarunPrasath181** — real environmental & cold-chain datasets (`data/nasa_power_route.json`, `weather_fallback.json`, `space_weather_fallback.json`, `cargo_profiles.json`, `cold_depots.json`, `reefer_specs.json`, `reefer_telemetry_sample.csv`)
-- **Harish** (`EMINENCE`) — thermal physics solver, physics rate/frozen-reading checks, `CompressorStatus.OFF` pipeline fixes, CI SHA-256 & Node 24 fixes
-- **Fir3TK** — Phase 2 integration, SQLite persistence, initial dashboard, lockfile & reproducibility
+- **Varun Prasad M** (`VarunPrasath181`) — real environmental & cold-chain datasets (`data/nasa_power_route.json`, `weather_fallback.json`, `space_weather_fallback.json`, `cargo_profiles.json`, `cold_depots.json`, `reefer_specs.json`, `reefer_telemetry_sample.csv`)
+- **Harish V** (`EMINENCE`) — thermal physics solver, physics rate/frozen-reading checks, `CompressorStatus.OFF` pipeline fixes, CI SHA-256 & Node 24 fixes
+- **U Tushar Karthik** (`Fir3TK`) — Phase 2 integration, SQLite persistence, initial dashboard, lockfile & reproducibility
 
 ---
 
