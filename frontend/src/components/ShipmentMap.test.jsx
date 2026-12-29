@@ -300,6 +300,7 @@ describe("ShipmentMap hazard markers (Patch #4)", () => {
           message: "Reported telemetry contradicts the expected physics state (valid signature — physically inconsistent).",
           timestamp: "2026-12-28T12:00:00Z",
           acknowledged: true,
+          incident_location: { lat: 13.0, lon: 80.0 },
           evidence: {
             hmac_valid: true,
             trust_score: 32,
