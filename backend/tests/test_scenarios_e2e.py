@@ -334,6 +334,7 @@ def test_expiring_one_of_three_scenarios_preserves_motion_and_other_effects(tmp_
 
 def test_signal_loss_keeps_broadcasting_truck_route_progress(tmp_path, monkeypatch):
     _, engine, _ = _runtime(tmp_path, monkeypatch)
+    _apply_scenario(engine, "door_open", duration=999)
     _apply_scenario(engine, "signal_loss", duration=999)
     events = []
     progressed = asyncio.Event()
@@ -358,6 +359,7 @@ def test_signal_loss_keeps_broadcasting_truck_route_progress(tmp_path, monkeypat
     assert progress_events[0]["shipment_id"] == SID
     assert progress_events[0]["route_progress"] > 0
     assert progress_events[0]["location"] is not None
+    assert progress_events[0]["door_state"] == "open"
 
 
 def test_all_active_scenarios_raise_runtime_risk_score(tmp_path, monkeypatch):

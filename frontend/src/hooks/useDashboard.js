@@ -242,6 +242,7 @@ export function useDashboard() {
         route_updated_at: data.timestamp,
         location: data.location,
         route_progress: data.route_progress,
+        ...(data.door_state ? { door_state: data.door_state } : {}),
       };
       return latest
         ? sortReadings([...current.slice(0, -1), progressReading])

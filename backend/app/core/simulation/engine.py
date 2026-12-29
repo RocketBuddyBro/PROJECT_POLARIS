@@ -839,6 +839,7 @@ class SimulationEngine:
                         "shipment_id": shipment_id,
                         "route_progress": state.route_progress,
                         "location": state.location.model_dump(mode="json") if state.location else None,
+                        "door_state": state.door_state.value,
                         "timestamp": datetime.utcnow().isoformat(),
                     }
                     for callback in self._simulation_event_callbacks:

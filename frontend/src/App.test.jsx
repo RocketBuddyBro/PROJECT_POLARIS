@@ -380,6 +380,9 @@ describe("POLARIS dashboard", () => {
   it("keeps the truck moving on the map while sensor telemetry is offline", async () => {
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await waitFor(() => expect(MockWebSocket.instances.some((instance) =>
+      instance.url.includes("/ws/shipments/"),
+    )).toBe(true));
 
     const socket = MockWebSocket.instances.find((instance) =>
       instance.url.includes("/ws/shipments/"),
@@ -406,11 +409,13 @@ describe("POLARIS dashboard", () => {
           timestamp: new Date().toISOString(),
           route_progress: 0.7,
           location: { lat: 13.0, lon: 78.2 },
+          door_state: "open",
         },
       }),
     });
 
     expect(await screen.findByText("70%")).toBeInTheDocument();
+    expect(screen.getByText("Door").parentElement).toHaveTextContent("open");
   });
 
   it("does not announce an arrival from old saved telemetry alone", async () => {
