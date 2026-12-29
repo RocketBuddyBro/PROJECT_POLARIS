@@ -196,35 +196,29 @@ export default function App() {
                 <h2 id="arrival-dialog-title">{dashboard.arrivalNotice.kind === "depot" ? "Cold depot reached" : "Destination reached"}</h2>
                 <p className="arrival-banner">{dashboard.arrivalNotice.kind === "depot" ? "The shipment is continuing to its main destination." : "It has reached the destination successfully!"}</p>
                 <p className="status-modal-copy">
-                  Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong> has
-                  {dashboard.arrivalNotice.kind === "depot" ? "has reached " : "successfully reached "}{dashboard.arrivalNotice.destination}.
+                  Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong>{" "}
+                  {dashboard.arrivalNotice.kind === "depot" ? "has reached " : "has successfully reached "}
+                  {dashboard.arrivalNotice.destination}.
                 </p>
-<<<<<<< HEAD
-                <button
-                  className="button button-primary"
-                  onClick={dashboard.dismissArrivalNotice}
-                >
-                  {dashboard.arrivalNotice.kind === "depot" ? "Continue journey" : "Continue monitoring"}
-                </button>
-=======
                 <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: "wrap" }}>
                   <button
                     className="button button-primary"
                     onClick={dashboard.dismissArrivalNotice}
                   >
-                    Continue monitoring
+                    {dashboard.arrivalNotice.kind === "depot" ? "Continue journey" : "Continue monitoring"}
                   </button>
-                  <button
-                    className="button button-subtle"
-                    onClick={() => {
-                      dashboard.dismissArrivalNotice();
-                      dashboard.startSimulation();
-                    }}
-                  >
-                    Start new run
-                  </button>
+                  {dashboard.arrivalNotice.kind !== "depot" && (
+                    <button
+                      className="button button-subtle"
+                      onClick={() => {
+                        dashboard.dismissArrivalNotice();
+                        dashboard.startSimulation();
+                      }}
+                    >
+                      Start new run
+                    </button>
+                  )}
                 </div>
->>>>>>> eec65343c2de99d5ce4377f715f2ae043d42c290fd53349d919fb3e92cbbe791
               </section>
             </div>
           )}
