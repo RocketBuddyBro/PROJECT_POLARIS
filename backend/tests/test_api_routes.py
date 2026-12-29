@@ -245,3 +245,38 @@ def test_demo_reset_restores_the_journey_speed_multiplier(tmp_path, monkeypatch)
         result = client.post("/api/demo/reset")
         assert result.status_code == 200
         assert runtime.engine.speed_multiplier == 1.0
+
+
+def test_simulation_status_reports_running_signal_loss_and_404(tmp_path, monkeypatch):
+    """GET /api/simulation/status exposes live state across reloads and dead zones."""
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        f"sqlite:///{tmp_path / 'status.db'}",
+    )
+
+    with TestClient(app) as client:
+        # Unknown shipment -> 404
+        assert client.get("/api/simulation/status?shipment_id=NOPE").status_code == 404
+
+        # Seeded but stopped
+        stopped = client.get("/api/simulation/status?shipment_id=VAC-CHN-BLR-001")
+        assert stopped.status_code == 200
+        body = stopped.json()
+        assert body["running"] is False
+        assert body["signal_loss_active"] is False
+        assert body["speed_multiplier"] == 1.0
+
+        # Start and activate signal_loss
+        assert client.post("/api/simulation/start?shipment_id=VAC-CHN-BLR-001").status_code == 200
+        state = app.state.runtime.engine.get_simulation("VAC-CHN-BLR-001")
+        state.signal_loss = True
+        app.state.runtime.engine.speed_multiplier = 25.0
+
+        running = client.get("/api/simulation/status?shipment_id=VAC-CHN-BLR-001")
+        assert running.status_code == 200
+        data = running.json()
+        assert data["running"] is True
+        assert data["signal_loss_active"] is True
+        assert data["speed_multiplier"] == 25.0
+        assert client.post("/api/simulation/stop?shipment_id=VAC-CHN-BLR-001").status_code == 200

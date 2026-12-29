@@ -97,7 +97,7 @@ describe("ControlBar Emergency Divert stepper", () => {
   });
 
   it("cycles forward through every depot to Original destination without looping", () => {
-    renderBar({ divertOptions: divertOptionsFixture() });
+    renderBar({ divertOptions: divertOptionsFixture(), diversionActive: true });
 
     fireEvent.click(divertArrow("next"));
     expect(screen.getByText("Chennai Central Cold Storage · 61 km")).toBeInTheDocument();
@@ -136,7 +136,7 @@ describe("ControlBar Emergency Divert stepper", () => {
   it("Divert diverts to the selected depot; Restore restores the original destination", () => {
     const onDivert = vi.fn();
     const onRestoreRoute = vi.fn();
-    renderBar({ onDivert, onRestoreRoute, divertOptions: divertOptionsFixture() });
+    renderBar({ onDivert, onRestoreRoute, divertOptions: divertOptionsFixture(), diversionActive: true });
 
     // Default selection: nearest depot → Divert.
     fireEvent.click(screen.getByRole("button", { name: "Divert" }));

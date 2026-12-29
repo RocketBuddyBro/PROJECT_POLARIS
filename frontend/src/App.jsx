@@ -141,7 +141,15 @@ export default function App() {
         {dashboard.notice && <div className="notice" role="status">{dashboard.notice}</div>}
 
           {dashboard.arrivalNotice?.shipmentId === dashboard.selectedId && (
-            <div className="status-overlay">
+            <div
+              className="status-overlay"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) dashboard.dismissArrivalNotice();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") dashboard.dismissArrivalNotice();
+              }}
+            >
               <div className="audit-cracker-stage" aria-hidden="true">
                 {[
                   { id: "left", className: "cracker-burst cracker-burst-left" },
@@ -181,12 +189,23 @@ export default function App() {
                   Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong> has
                   successfully reached {dashboard.diversion?.diverted_to || dashboard.arrivalNotice.destination}.
                 </p>
-                <button
-                  className="button button-primary"
-                  onClick={dashboard.dismissArrivalNotice}
-                >
-                  Continue monitoring
-                </button>
+                <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: "wrap" }}>
+                  <button
+                    className="button button-primary"
+                    onClick={dashboard.dismissArrivalNotice}
+                  >
+                    Continue monitoring
+                  </button>
+                  <button
+                    className="button button-subtle"
+                    onClick={() => {
+                      dashboard.dismissArrivalNotice();
+                      dashboard.startSimulation();
+                    }}
+                  >
+                    Start new run
+                  </button>
+                </div>
               </section>
             </div>
           )}
@@ -216,6 +235,7 @@ export default function App() {
           divertOptions={dashboard.nearbyDepots}
           routeOptions={dashboard.routeOptions}
           onRoutePreviewChange={setRoutePreviewIndex}
+          resetEpoch={dashboard.dataEpoch}
         />
 
         <JourneyProgress
