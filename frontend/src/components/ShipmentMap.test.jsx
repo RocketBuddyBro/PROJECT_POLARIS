@@ -5,7 +5,9 @@ import { ShipmentMap, formatDelta, toLatLng } from "./ShipmentMap";
 
 vi.mock("react-leaflet", () => ({
   MapContainer: ({ children }) => <div data-testid="map">{children}</div>,
-  Marker: ({ children }) => <div data-testid="marker">{children}</div>,
+  Marker: ({ children, position }) => (
+    <div data-testid="marker" data-position={JSON.stringify(position)}>{children}</div>
+  ),
   // Render the converted positions so the GeoJSON -> Leaflet mapping is
   // asserted end to end, not just on the pure helper. Path options ride
   // along as data attributes (preview-overlay assertions).
@@ -265,6 +267,7 @@ describe("ShipmentMap hazard markers (Patch #4)", () => {
           message: "Compressor failed.",
           timestamp: "2026-12-28T12:00:00Z",
           acknowledged: false,
+          incident_location: { lat: 12.99, lon: 80.03 },
           evidence: null,
         }]}
       />,
@@ -275,6 +278,10 @@ describe("ShipmentMap hazard markers (Patch #4)", () => {
     expect(screen.getByText("Compressor failed.")).toBeInTheDocument();
     // Hazard marker + truck marker.
     expect(screen.getAllByTestId("marker")).toHaveLength(2);
+    expect(screen.getAllByTestId("marker")[0]).toHaveAttribute(
+      "data-position",
+      "[12.99,80.03]",
+    );
     // Legend announces live hazards.
     expect(screen.getByText(/Live hazards \(1\)/)).toBeInTheDocument();
   });
@@ -293,6 +300,7 @@ describe("ShipmentMap hazard markers (Patch #4)", () => {
           message: "Reported telemetry contradicts the expected physics state (valid signature — physically inconsistent).",
           timestamp: "2026-12-28T12:00:00Z",
           acknowledged: true,
+          incident_location: { lat: 13.0, lon: 80.0 },
           evidence: {
             hmac_valid: true,
             trust_score: 32,
@@ -339,6 +347,7 @@ describe("ShipmentMap hazard markers (Patch #4)", () => {
           message: "Compressor failed.",
           timestamp: "2026-12-28T12:00:00Z",
           acknowledged: false,
+          incident_location: { lat: 13.01, lon: 80.02 },
           evidence: null,
         }]}
         depotReached

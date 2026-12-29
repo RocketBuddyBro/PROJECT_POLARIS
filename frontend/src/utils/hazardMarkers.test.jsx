@@ -8,12 +8,6 @@ import {
 
 const reading = { location: { lat: 13.0, lon: 80.0 } };
 const T0 = 1_000_000;
-// A stable drawn-route fixture: [[lat, lon], ...].
-const route = [
-  [13.0, 80.0],
-  [13.5, 80.5],
-  [14.0, 81.0],
-];
 
 function makeAlert(overrides = {}) {
   return {
@@ -25,14 +19,16 @@ function makeAlert(overrides = {}) {
     timestamp: "2026-12-28T12:00:00Z",
     acknowledged: false,
     evidence: null,
+    incident_location: reading.location,
     ...overrides,
   };
 }
 
 describe("deriveHazardMarkers", () => {
-  it("maps alert types to hazard classes with evidence fallback", () => {
+  it("uses an alert's incident location for its marker", () => {
+    const incidentLocation = { lat: 12.98, lon: 80.04 };
     const markers = deriveHazardMarkers({
-      alerts: [makeAlert()],
+      alerts: [makeAlert({ incident_location: incidentLocation })],
       reading,
       queueStatus: null,
       now: T0,
@@ -43,66 +39,28 @@ describe("deriveHazardMarkers", () => {
     expect(marker.kind).toBe("refrigeration_failure");
     expect(marker.severity).toBe("high");
     expect(marker.status).toBe("ACTIVE");
+    expect(marker.position).toEqual(incidentLocation);
     // No evidence → falls back to the alert message.
     expect(marker.evidenceLines).toEqual(["Compressor failure detected."]);
   });
 
-  it("places signs at a random spot on the drawn route, not on the truck", () => {
-    // Truck sits far from the route corridor so an on-route placement can
-    // never coincide with the truck anchor.
-    const farReading = { location: { lat: 12.0, lon: 79.0 } };
-    const [marker] = deriveHazardMarkers({
-      alerts: [makeAlert()],
-      reading: farReading,
-      queueStatus: null,
-      now: T0,
-      routePositions: route,
-    });
-    expect(marker.position.lat).toBeGreaterThanOrEqual(13.0);
-    expect(marker.position.lat).toBeLessThanOrEqual(14.0);
-    expect(marker.position.lon).toBeGreaterThanOrEqual(80.0);
-    expect(marker.position.lon).toBeLessThanOrEqual(81.0);
-    expect(marker.position.lat).not.toBe(12.0);
-  });
-
-  it("is deterministic within a cycle and re-randomises on reappearance", () => {
+  it("keeps an alert at its incident location across beacon cycles", () => {
     const firstSeen = { refrigeration_failure: T0 };
+    const incidentLocation = { lat: 12.98, lon: 80.04 };
     const derive = (now) =>
       deriveHazardMarkers({
-        alerts: [makeAlert()],
+        alerts: [makeAlert({ incident_location: incidentLocation })],
         reading,
         queueStatus: null,
         now,
-        routePositions: route,
         firstSeen,
       });
     const atStart = derive(T0);
     expect(atStart[0].cycleIndex).toBe(0);
-    // Same cycle → same stable position (the sign does not drift).
-    expect(derive(T0 + 3000)[0].position).toEqual(atStart[0].position);
-    // After the cooldown the sign reappears in a new cycle at a fresh spot.
+    expect(atStart[0].position).toEqual(incidentLocation);
     const later = derive(T0 + HAZARD_VISIBLE_MS + HAZARD_COOLDOWN_MS);
     expect(later[0].cycleIndex).toBe(1);
-    expect(later[0].position).not.toEqual(atStart[0].position);
-  });
-
-  it("jitters near the last known position when no route geometry exists", () => {
-    const [marker] = deriveHazardMarkers({
-      alerts: [makeAlert()],
-      reading,
-      queueStatus: null,
-      now: T0,
-    });
-    expect(Math.abs(marker.position.lat - 13.0)).toBeLessThanOrEqual(0.12);
-    expect(Math.abs(marker.position.lon - 80.0)).toBeLessThanOrEqual(0.12);
-    // The jitter is seeded: stable across calls with identical inputs.
-    const again = deriveHazardMarkers({
-      alerts: [makeAlert()],
-      reading,
-      queueStatus: null,
-      now: T0,
-    });
-    expect(again[0].position).toEqual(marker.position);
+    expect(later[0].position).toEqual(incidentLocation);
   });
 
   it("suppresses the refrigeration sign once the truck reached the depot", () => {
@@ -231,26 +189,62 @@ describe("deriveHazardMarkers", () => {
     expect(markers[0].evidenceLines).toEqual(["Newest failure"]);
   });
 
-  it("marks acknowledged alerts and separates clustered signs", () => {
-    const markers = deriveHazardMarkers({
-      alerts: [
-        makeAlert({ type: "equipment_failure" }),
-        makeAlert({
-          alert_id: "alert-2",
-          type: "tamper_detected",
-          acknowledged: true,
-        }),
-      ],
-      reading,
-      now: T0,
-      routePositions: route,
+  it("preserves each marker's coordinates when alert order changes", () => {
+    const alerts = [
+      makeAlert({
+        alert_id: "equipment",
+        type: "equipment_failure",
+        incident_location: { lat: 13.01, lon: 80.02 },
+      }),
+      makeAlert({
+        alert_id: "tamper",
+        type: "tamper_detected",
+        acknowledged: true,
+        incident_location: { lat: 12.99, lon: 79.98 },
+      }),
+    ];
+    const positionsById = (items) =>
+      Object.fromEntries(
+        deriveHazardMarkers({ alerts: items, reading })
+          .map((marker) => [marker.id, marker.position]),
+      );
+
+    expect(positionsById(alerts)).toEqual({
+      refrigeration_failure: { lat: 13.01, lon: 80.02 },
+      sensor_tamper: { lat: 12.99, lon: 79.98 },
     });
-    expect(markers.map((marker) => marker.status)).toEqual([
-      "ACTIVE",
-      "ACKNOWLEDGED",
+    expect(positionsById([...alerts].reverse())).toEqual(positionsById(alerts));
+  });
+
+  it("uses the last known truck location for a queue-only dead-zone marker", () => {
+    const markers = deriveHazardMarkers({
+      alerts: [],
+      reading,
+      queueStatus: { signal_loss_active: true, queued_count: 2 },
+      now: T0,
+    });
+    expect(markers[0].position).toEqual(reading.location);
+    expect(markers[0].evidenceLines).toEqual([
+      "2 readings buffered offline — replay on reconnect",
     ]);
-    // Distinct signs never share one spot.
-    expect(markers[1].position).not.toEqual(markers[0].position);
+  });
+
+  it("omits locationless historical alert markers without queue status", () => {
+    expect(
+      deriveHazardMarkers({
+        alerts: [
+          makeAlert({ type: "offline", incident_location: null }),
+          makeAlert({
+            alert_id: "equipment-locationless",
+            type: "equipment_failure",
+            incident_location: null,
+          }),
+        ],
+        reading,
+        queueStatus: null,
+        now: T0,
+      }),
+    ).toEqual([]);
   });
 
   it("caps the marker count and drops markers that cannot be placed", () => {
@@ -268,25 +262,14 @@ describe("deriveHazardMarkers", () => {
     });
     expect(capped).toHaveLength(2);
 
-    // No reading and no route → nothing to place → no markers, no crash.
-    expect(
-      deriveHazardMarkers({
-        alerts,
-        reading: null,
-        queueStatus: null,
-        now: T0,
-      }),
-    ).toEqual([]);
-    // A known route alone is enough to place signs, truck position or not.
-    const placed = deriveHazardMarkers({
-      alerts: [makeAlert()],
+    // Incident coordinates remain authoritative when no latest reading exists.
+    const withoutReading = deriveHazardMarkers({
+      alerts: [makeAlert({ incident_location: { lat: 12.5, lon: 79.5 } })],
       reading: null,
       queueStatus: null,
       now: T0,
-      routePositions: route,
     });
-    expect(placed).toHaveLength(1);
-    expect(placed[0].position.lat).toBeGreaterThanOrEqual(13.0);
+    expect(withoutReading[0].position).toEqual({ lat: 12.5, lon: 79.5 });
     // Garbage input is ignored.
     expect(
       deriveHazardMarkers({

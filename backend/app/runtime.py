@@ -709,6 +709,7 @@ class RuntimeState:
                     ),
                     timestamp=datetime.utcnow(),
                     evidence=evidence,
+                    incident_location=reading.location,
                 )
 
         shipment = self.get_shipment(reading.shipment_id)
@@ -747,6 +748,7 @@ class RuntimeState:
                             for a in non_physics
                         ],
                     },
+                    incident_location=reading.location,
                 )
 
         # --- Equipment failure ---
@@ -772,6 +774,7 @@ class RuntimeState:
                     "alert_type": equipment_alert.alert_type,
                     "evidence": equipment_alert.evidence,
                 },
+                incident_location=reading.location,
             )
 
         if not shipment:
@@ -818,6 +821,7 @@ class RuntimeState:
                     recommended_action="Reroute to the nearest verified cold depot.",
                     timestamp=datetime.utcnow(),
                     evidence=evidence,
+                    incident_location=reading.location,
                 )
         return None
 

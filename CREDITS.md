@@ -61,7 +61,7 @@ This document accompanies [LICENSE](LICENSE) (Apache License, Version 2.0) and [
   - `frontend/src/utils/hazardMarkers.js`, `frontend/src/components/AuthControl.jsx`, `frontend/src/components/AuditCard.test.jsx`, `frontend/src/components/ControlBar.test.jsx`, `frontend/src/components/ShipmentMap.test.jsx`
   - `run.ps1`, `run.cmd`, `frontend/.env.example`, `LICENSE`, `NOTICE`, `CREDITS.md`, `README.md`
 
-### 2. Mugilan Srinivasan
+### 2. Mugilan S
 **Primary areas:** Modular React control-room dashboard, multi-theme visual design, frontend test suites, journey progress & depot-checkpoint workflows.
 - **Modular dashboard (`frontend/src/components/`, `hooks/`, `services/`):** `AlertPanel.jsx`, `AuditCard.jsx`, `ControlBar.jsx`, `EnvironmentalStrip.jsx`, `RiskPanel.jsx`, `ShipmentMap.jsx`, `TelemetryCharts.jsx`, `TelemetryOverview.jsx`, `TrustFirewall.jsx`, `useDashboard.js`, `useReconnectSocket.js`, `api.js`.
 - **4-theme UI redesign (`frontend/src/styles.css`):** Light, Dark, Hacker terminal, and Aurora themes, dark map tile styling, and `docs/UI_REDESIGN_REPORT.md`.
@@ -70,7 +70,7 @@ This document accompanies [LICENSE](LICENSE) (Apache License, Version 2.0) and [
 - **Frontend test suites:** Vitest (`App.test.jsx`, setup) and Playwright E2E configuration & specs (`frontend/tests/e2e/dashboard.spec.js`), plus `PROJECT_SESSION_REPORT.md`.
 - *Co-authorship note:* Three commits (`c8f9c4c`, `8e1e419`, `c801ec4`) carry `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`. Two duplicate commits (`4e7e3d4`, `98489e6`) share identical `git patch-id --stable` hashes with `c8f9c4c` and `8e1e419` and are excluded from LOC statistics below.
 
-### 3. Varun Prasad M (`VarunPrasath181`)
+### 3. Varun Prasath M (`VarunPrasath181`)
 **Primary areas:** Real environmental, space-weather, corridor, and cold-chain reference datasets (`data/`), and project demo presentation.
 - `data/nasa_power_route.json` — real NASA POWER daily solar irradiance, temperature, humidity, and wind route datasets.
 - `data/weather_fallback.json` — Open-Meteo route weather fallback snapshots.
@@ -81,7 +81,7 @@ This document accompanies [LICENSE](LICENSE) (Apache License, Version 2.0) and [
 - `data/reefer_telemetry_sample.csv` & `data/reefer_telemetry_metadata.json` — cited 6-record multi-sensor cold-chain temperature excerpt (`arXiv:2103.12895`) with documented limitations (`d4be65a` / PR #2).
 - **Project demo presentation (PPT / pitch deck):** in progress as a non-code deliverable for **KAIROS 2027** (not tracked in repository LOC statistics).
 
-### 4. Harish V (`EMINENCE`)
+### 4. Harish.V (`EMINENCE`)
 **Primary areas:** Thermal physics modeling, physics validation hardening, compressor `OFF`-state consistency, and CI compatibility.
 - `backend/app/core/simulation/thermal.py` — upgraded exact exponential thermal solver, thermostat modeling, ambient/solar/cargo heat contributions (`e339952` / PR #3).
 - `backend/app/core/security/physics_validator.py` — added `temperature_rate` and `frozen_reading` validation checks with uncertainty bounds (`e339952` / PR #3).
@@ -89,7 +89,7 @@ This document accompanies [LICENSE](LICENSE) (Apache License, Version 2.0) and [
 - `OFF`-state pipeline fix across simulation telemetry, holdover estimation, anomaly detection, intelligence engine, and equipment monitoring (`tests/test_compressor_off_telemetry.py`, `95dcc96`).
 - `.github/workflows/backend.yml` — SHA-256 repository checkout (`actions/checkout@v7`, `2bf569b`) and Node 24 CI compatibility fix (`3f0e0e7`).
 
-### 5. U Tushar Karthik (`Fir3TK`)
+### 5. U. Tushar Karthick (`Fir3TK`)
 **Primary areas:** Phase 2 full-stack integration, persistence, initial dashboard, and dependency reproducibility.
 - SQLite persistence layer (`backend/app/db/storage.py`), initial `runtime.py` wiring, and Phase 2 route/runtime tests.
 - Initial React/Vite/Leaflet dashboard scaffold and Docker/Nginx deployment configs (`deployment/`).
@@ -108,15 +108,15 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 
 - **Author email mapping:** Git author display names do not always match GitHub usernames, so commits were mapped by email:
   - `chrisdariusf08@gmail.com` (`Chris`, `RocketBuddyBro`) → **Chris Darius Fredrick (`RocketBuddyBro`)**
-  - `mugilansrinivasan08@gmail.com` (`Mugilan Srinivasan`) → **Mugilan Srinivasan**
-  - `m.varun201975@gmail.com` (`VarunPrasath181`; `M. Varun Prasath` on merge PR #2) → **Varun Prasad M (`VarunPrasath181`)**
-  - `harish.kae5@gmail.com` (`EMINENCE`) → **Harish V (`EMINENCE`)**
-  - `firetk.fx@gmail.com` (`Fir3TK`) → **U Tushar Karthik (`Fir3TK`)**
+  - `mugilansrinivasan08@gmail.com` (`Mugilan Srinivasan`) → **Mugilan S**
+  - `m.varun201975@gmail.com` (`VarunPrasath181`; `M. Varun Prasath` on merge PR #2) → **Varun Prasath M (`VarunPrasath181`)**
+  - `harish.kae5@gmail.com` (`EMINENCE`) → **Harish.V (`EMINENCE`)**
+  - `firetk.fx@gmail.com` (`Fir3TK`) → **U. Tushar Karthick (`Fir3TK`)**
 - **Merge commits excluded:** All **17 merge commits** are excluded (`--no-merges`) to prevent double-counting merged diffs.
-- **Duplicate commits excluded (via `git patch-id --stable`):** Of 57 non-merge commits, **2 exact duplicate commits** (authored by Mugilan Srinivasan) were detected and excluded to prevent double-counting:
+- **Duplicate commits excluded (via `git patch-id --stable`):** Of 57 non-merge commits, **2 exact duplicate commits** (authored by Mugilan S) were detected and excluded to prevent double-counting:
   - `4e7e3d4` excluded — identical SHA-256 patch-id `585055fd5c1e255a9b75a42ad9cfd164a965ba129aaf8fe3d303c7f9363a69ff` to retained commit `c8f9c4c` (*Build modular cold-chain control room dashboard*, retains `Co-authored-by: Copilot`).
   - `98489e6` excluded — identical SHA-256 patch-id `180828e6312713c9741580ccb1d891b672b550a415e5fb9bd8eb4d1fbc9beb42` to retained commit `8e1e419` (*Refresh dashboard UI and add theme options*, retains `Co-authored-by: Copilot`).
-- **`Co-authored-by:` handling:** Three retained commits by Mugilan Srinivasan (`c8f9c4c`, `8e1e419`, `c801ec4`) carry `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`. Lines are attributed once (no double-counting); AI tooling is not treated as a legal copyright holder.
+- **`Co-authored-by:` handling:** Three retained commits by Mugilan S (`c8f9c4c`, `8e1e419`, `c801ec4`) carry `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`. Lines are attributed once (no double-counting); AI tooling is not treated as a legal copyright holder.
 - **Category separation:** Every file path is assigned to exactly one category:
   - **Primary source code:** application `.py`, `.js`, `.jsx`, `.css`, and launcher scripts (`run.ps1`: 353 lines, `run.cmd`: 6 lines), excluding tests and lockfiles.
   - **Tests:** `backend/tests/*`, `backend/test_api.py`, `frontend/tests/*`, `frontend/src/test/*`, `frontend/playwright.config.js`, `*.test.*`, `*.spec.*`.
@@ -133,10 +133,10 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Source | Tests | **Source + Tests** | Docs | Config | Data | **Combined Net** |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 34 | 10,398 | 8,197 | **18,595** | 1,043 | 197 | -1 | **19,834** |
-| Mugilan Srinivasan | 11 | 3,383 | 712 | **4,095** | 518 | 25 | 0 | **4,638** |
-| Varun Prasad M (`VarunPrasath181`) | 2 | 0 | 0 | **0** | 0 | 0 | 19,798 | **19,798** |
-| Harish V (`EMINENCE`) | 4 | 334 | 144 | **478** | 0 | 0 | 0 | **478** |
-| U Tushar Karthik (`Fir3TK`) | 4 | 846 | 136 | **982** | 658 | 140 | 154 | **1,934** |
+| Mugilan S | 11 | 3,383 | 712 | **4,095** | 518 | 25 | 0 | **4,638** |
+| Varun Prasath M (`VarunPrasath181`) | 2 | 0 | 0 | **0** | 0 | 0 | 19,798 | **19,798** |
+| Harish.V (`EMINENCE`) | 4 | 334 | 144 | **478** | 0 | 0 | 0 | **478** |
+| U. Tushar Karthick (`Fir3TK`) | 4 | 846 | 136 | **982** | 658 | 140 | 154 | **1,934** |
 | **Project Total (reconciled)** | **55** | **14,961** | **9,189** | **24,150** | **2,219** | **362** | **19,951** | **46,682** |
 
 *(Primary source code excludes unit/E2E tests so application LOC and test LOC remain transparent. See the detailed gross additions/deletions tables below.)*
@@ -146,10 +146,10 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 28 | 108 | 19,212 | 617 | 18,595 |
-| Mugilan Srinivasan | 11 | 26 | 4,621 | 526 | 4,095 |
-| Varun Prasad M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish V (`EMINENCE`) | 2 | 13 | 749 | 271 | 478 |
-| U Tushar Karthik (`Fir3TK`) | 2 | 15 | 1,094 | 112 | 982 |
+| Mugilan S | 11 | 26 | 4,621 | 526 | 4,095 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Harish.V (`EMINENCE`) | 2 | 13 | 749 | 271 | 478 |
+| U. Tushar Karthick (`Fir3TK`) | 2 | 15 | 1,094 | 112 | 982 |
 | **Project Total (reconciled)** | **43** | **118** | **25,676** | **1,526** | **24,150** |
 
 ### Primary Source Code (Application Code & Launcher Scripts)
@@ -157,10 +157,10 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 27 | 70 | 10,902 | 504 | 10,398 |
-| Mugilan Srinivasan | 11 | 20 | 3,893 | 510 | 3,383 |
-| Varun Prasad M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish V (`EMINENCE`) | 2 | 8 | 602 | 268 | 334 |
-| U Tushar Karthik (`Fir3TK`) | 2 | 12 | 957 | 111 | 846 |
+| Mugilan S | 11 | 20 | 3,893 | 510 | 3,383 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Harish.V (`EMINENCE`) | 2 | 8 | 602 | 268 | 334 |
+| U. Tushar Karthick (`Fir3TK`) | 2 | 12 | 957 | 111 | 846 |
 | **Project Total (reconciled)** | **42** | **76** | **16,354** | **1,393** | **14,961** |
 
 ### Tests (Backend & Frontend Unit / E2E)
@@ -168,10 +168,10 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 19 | 38 | 8,310 | 113 | 8,197 |
-| Mugilan Srinivasan | 6 | 6 | 728 | 16 | 712 |
-| Varun Prasad M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish V (`EMINENCE`) | 1 | 5 | 147 | 3 | 144 |
-| U Tushar Karthik (`Fir3TK`) | 2 | 3 | 137 | 1 | 136 |
+| Mugilan S | 6 | 6 | 728 | 16 | 712 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Harish.V (`EMINENCE`) | 1 | 5 | 147 | 3 | 144 |
+| U. Tushar Karthick (`Fir3TK`) | 2 | 3 | 137 | 1 | 136 |
 | **Project Total (reconciled)** | **28** | **42** | **9,322** | **133** | **9,189** |
 
 ### Documentation (`*.md`, `docs/`, `LICENSE`, `NOTICE`)
@@ -179,10 +179,10 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 11 | 26 | 2,016 | 973 | 1,043 |
-| Mugilan Srinivasan | 5 | 5 | 540 | 22 | 518 |
-| Varun Prasad M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish V (`EMINENCE`) | 0 | 0 | 0 | 0 | 0 |
-| U Tushar Karthik (`Fir3TK`) | 4 | 22 | 889 | 231 | 658 |
+| Mugilan S | 5 | 5 | 540 | 22 | 518 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Harish.V (`EMINENCE`) | 0 | 0 | 0 | 0 | 0 |
+| U. Tushar Karthick (`Fir3TK`) | 4 | 22 | 889 | 231 | 658 |
 | **Project Total (reconciled)** | **20** | **29** | **3,445** | **1,226** | **2,219** |
 
 *(Note: Chris's documentation count includes `b4febe0` [+103 / -1] and the 20 consolidated READMEs removed in `51da54c`.)*
@@ -192,10 +192,10 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 2 | 3 | 43 | 44 | -1 |
-| Mugilan Srinivasan | 0 | 0 | 0 | 0 | 0 |
-| Varun Prasad M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
-| Harish V (`EMINENCE`) | 0 | 0 | 0 | 0 | 0 |
-| U Tushar Karthik (`Fir3TK`) | 2 | 5 | 154 | 0 | 154 |
+| Mugilan S | 0 | 0 | 0 | 0 | 0 |
+| Varun Prasath M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
+| Harish.V (`EMINENCE`) | 0 | 0 | 0 | 0 | 0 |
+| U. Tushar Karthick (`Fir3TK`) | 2 | 5 | 154 | 0 | 154 |
 | **Project Total (reconciled)** | **6** | **13** | **20,000** | **49** | **19,951** |
 
 *(Note: Large JSON snapshot files inflate raw line counts in `data/`; dataset lines are reported separately from source code so they do not distort application LOC.)*
@@ -205,10 +205,10 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 5 | 8 | 215 | 18 | 197 |
-| Mugilan Srinivasan | 1 | 4 | 26 | 1 | 25 |
-| Varun Prasad M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish V (`EMINENCE`) | 2 | 1 | 3 | 3 | 0 |
-| U Tushar Karthik (`Fir3TK`) | 2 | 8 | 145 | 5 | 140 |
+| Mugilan S | 1 | 4 | 26 | 1 | 25 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Harish.V (`EMINENCE`) | 2 | 1 | 3 | 3 | 0 |
+| U. Tushar Karthick (`Fir3TK`) | 2 | 8 | 145 | 5 | 140 |
 | **Project Total (reconciled)** | **10** | **13** | **389** | **27** | **362** |
 
 ### Combined Total (All Included Categories — Excl. Lockfile, Binaries, Duplicates & Merges)
@@ -216,13 +216,13 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 | Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 34 | 145 | 21,486 | 1,652 | 19,834 |
-| Mugilan Srinivasan | 11 | 35 | 5,187 | 549 | 4,638 |
-| Varun Prasad M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
-| Harish V (`EMINENCE`) | 4 | 14 | 752 | 274 | 478 |
-| U Tushar Karthik (`Fir3TK`) | 4 | 50 | 2,282 | 348 | 1,934 |
+| Mugilan S | 11 | 35 | 5,187 | 549 | 4,638 |
+| Varun Prasath M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
+| Harish.V (`EMINENCE`) | 4 | 14 | 752 | 274 | 478 |
+| U. Tushar Karthick (`Fir3TK`) | 4 | 50 | 2,282 | 348 | 1,934 |
 | **Project Total (reconciled)** | **55** | **173** | **49,510** | **2,828** | **46,682** |
 
-*Excluded generated lockfile (`frontend/package-lock.json`, reference only):* Mugilan Srinivasan (`c8f9c4c`): +1,068 / -1 (+1,067 net); U Tushar Karthik (`f06b74a`): +985 / -0 (+985 net); total +2,053 / -1 (+2,052 net).
+*Excluded generated lockfile (`frontend/package-lock.json`, reference only):* Mugilan S (`c8f9c4c`): +1,068 / -1 (+1,067 net); U. Tushar Karthick (`f06b74a`): +985 / -0 (+985 net); total +2,053 / -1 (+2,052 net).
 
 ### Reproducing These Statistics
 

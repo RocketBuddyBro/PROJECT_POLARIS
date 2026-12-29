@@ -303,7 +303,7 @@ over the domains that have data.
 
 ---
 
-## WebSocket & audit additions (no shape changes)
+## WebSocket & audit additions
 
 - `sensor_update` envelope `{type, data, timestamp}` unchanged; `data`
   always includes `signature` (hex HMAC-SHA256) and computed `trust_score`.
@@ -312,6 +312,9 @@ over the domains that have data.
 - Alert types in use: `tamper_detected`, `anomaly`, `equipment_failure`,
   `spoilage_risk` (plus legacy `offline`). `tamper_detected` evidence
   includes `hmac_valid`, `trust_breakdown`, `caps_applied`, `anomalies`.
+  Alert payloads may include optional `incident_location` from the triggering
+  sensor reading, shaped as `{"lat": number, "lon": number, "name"?: string}`;
+  legacy alerts may omit it.
 - New audit event types: `telemetry_rejected_replay`,
   `telemetry_sequence_gap`, `telemetry_signature_invalid`,
   `telemetry_queued_offline`, `telemetry_flushed`, `demo_reset`.

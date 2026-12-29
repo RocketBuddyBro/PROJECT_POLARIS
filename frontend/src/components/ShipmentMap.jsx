@@ -147,11 +147,9 @@ export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute,
     ? String(reroute.provenance.source).toLowerCase()
     : null;
 
-  // Hazard beacons (Patch #4, reworked): signs never travel with the truck.
-  // Each sign shows for HAZARD_VISIBLE_MS, cools down for 5 s, then reappears
-  // at a fresh random spot on the drawn route while the issue persists. The
-  // 1 s clock drives the show/hide phase; the first-seen registry anchors
-  // each hazard class's cycle and resets when the selected shipment changes.
+  // Hazard beacons remain pinned to their source coordinates while cycling
+  // visibility. The first-seen registry resets when the selected shipment
+  // changes; depot arrival suppresses refrigeration alerts.
   const [mapNow, setMapNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setMapNow(Date.now()), 1000);
@@ -170,7 +168,6 @@ export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute,
       queueStatus,
       now: mapNow,
       depotReached,
-      routePositions: currentPositions,
       firstSeen: hazardFirstSeen.current,
     });
     const firstSeen = hazardFirstSeen.current;
@@ -183,7 +180,7 @@ export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute,
         : mapNow;
       return hazardCycle(seenAt, mapNow).visible;
     });
-  }, [alerts, reading, queueStatus, mapNow, depotReached, currentPositions]);
+  }, [alerts, reading, queueStatus, mapNow, depotReached]);
 
   const depotCoords = diversion?.target_coords;
   const finiteCoord = (value) => {

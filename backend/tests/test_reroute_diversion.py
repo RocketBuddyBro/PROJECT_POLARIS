@@ -523,10 +523,10 @@ def test_diverted_leg_matches_main_route_kmh(tmp_path, monkeypatch):
         state = engine.get_simulation(SHIPMENT_ID)
         engine.speed_multiplier = 1.0
 
-        # The first tick primes the road geometry; the calibration anchor
-        # must track the geometry the truck actually runs on.
+        # The first tick primes the road geometry; the baseline physical
+        # speed must track the geometry the truck actually runs on.
         asyncio.run(engine.prime_route_geometry(SHIPMENT_ID))
-        reference_km = state.reference_total_km
+        reference_km = state.base_speed_kmh * 10.0
         assert reference_km == pytest.approx(
             engine._polylines[SHIPMENT_ID]["total_km"]
         )
