@@ -63,8 +63,10 @@ def test_runtime_persists_history_and_verifies_audit(tmp_path):
 def test_runtime_generates_tamper_alert(tmp_path):
     runtime = _runtime(tmp_path)
 
-    asyncio.run(runtime.handle_telemetry(_reading(trust_score=20)))
+    reading = _reading(trust_score=20)
+    asyncio.run(runtime.handle_telemetry(reading))
 
     alerts = runtime.list_alerts("TEST-001")
     assert len(alerts) == 1
     assert alerts[0].type.value == "tamper_detected"
+    assert alerts[0].incident_location == reading.location

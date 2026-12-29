@@ -28,17 +28,6 @@ const HAZARD_CLASSES = {
 
 const HAZARD_LIMIT = 6;
 
-// Deterministic fan-out so clustered markers stay clickable at demo zoom
-// (the map shows India-scale extents where the truck barely moves).
-const FAN_OFFSETS = [
-  [0, 0],
-  [0.09, 0.09],
-  [-0.09, 0.09],
-  [0.09, -0.09],
-  [-0.09, -0.09],
-  [0.18, 0],
-];
-
 function formatTimestamp(value) {
   if (!value) return "";
   const date = new Date(value);
@@ -99,7 +88,7 @@ function evidenceLines(alert) {
  *
  * @param {Object}   input
  * @param {Array}    input.alerts       Alert list (newest first, as served).
- * @param {Object}   input.reading      Latest sensor reading (truck anchor).
+ * @param {Object}   input.reading      Latest reading (queue-only marker anchor).
  * @param {Object}   input.queueStatus  Queue status (signal-loss source).
  * @param {number}   [input.limit]      Maximum markers to return.
  * @returns {Array} Markers: { id, kind, title, icon, severity, timestamp,
@@ -110,14 +99,20 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
   const seen = new Set();
   const list = Array.isArray(alerts) ? alerts : [];
 
-  const rawPosition = reading?.location
-    ? { lat: Number(reading.location.lat), lon: Number(reading.location.lon) }
-    : null;
+  const normalizePosition = (location) => {
+    if (!location || location.lat == null || location.lon == null) return null;
+    const lat = Number(location.lat);
+    const lon = Number(location.lon);
+    return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+  };
+  const rawPosition = normalizePosition(reading?.location);
 
   for (const alert of list) {
     const hazard = HAZARD_CLASSES[String(alert?.type || "")];
     if (!hazard || seen.has(hazard.id)) continue;
     seen.add(hazard.id);
+    const position = normalizePosition(alert.incident_location);
+    if (!position) continue;
     markers.push({
       id: hazard.id,
       kind: hazard.id,
@@ -127,16 +122,14 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
       timestamp: formatTimestamp(alert.timestamp),
       status: alert.acknowledged ? "ACKNOWLEDGED" : "ACTIVE",
       evidenceLines: evidenceLines(alert),
-      position: rawPosition,
+      position,
     });
   }
 
   // Signal loss: the live queue status is the source of truth; an offline
   // alert covers the case where queue status has not loaded yet.
-  const signalLoss =
-    Boolean(queueStatus?.signal_loss_active) ||
-    list.some((alert) => String(alert?.type || "") === "offline");
-  if (signalLoss && !seen.has("dead_zone")) {
+  const signalLoss = Boolean(queueStatus?.signal_loss_active);
+  if (signalLoss && !markers.some((marker) => marker.id === "dead_zone")) {
     const queued = Number(queueStatus?.queued_count) || 0;
     markers.push({
       id: "dead_zone",
@@ -155,8 +148,8 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
     });
   }
 
-  // Anchor every marker at the last known truck position (fanned out so
-  // clusters stay clickable); drop markers when no position is known yet.
+  // Alert markers use their incident coordinates. The queue-only marker has
+  // no incident record, so it uses the last known truck position.
   return markers
     .filter(
       (marker) =>
@@ -164,12 +157,5 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
         Number.isFinite(marker.position.lat) &&
         Number.isFinite(marker.position.lon),
     )
-    .slice(0, limit)
-    .map((marker, index) => {
-      const [dLat, dLon] = FAN_OFFSETS[index % FAN_OFFSETS.length];
-      return {
-        ...marker,
-        position: { lat: marker.position.lat + dLat, lon: marker.position.lon + dLon },
-      };
-    });
+    .slice(0, limit);
 }

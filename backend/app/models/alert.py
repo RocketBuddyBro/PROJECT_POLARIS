@@ -5,6 +5,8 @@ from enum import Enum
 from typing import Optional
 from pydantic import BaseModel, Field
 
+from app.models.shipment import Location
+
 
 class AlertType(str, Enum):
     """Types of alerts."""
@@ -36,6 +38,9 @@ class Alert(BaseModel):
     acknowledged: bool = Field(default=False, description="Whether alert is acknowledged")
     acknowledged_at: Optional[datetime] = Field(None, description="Acknowledgment timestamp")
     evidence: Optional[dict] = Field(None, description="Supporting evidence")
+    incident_location: Optional[Location] = Field(
+        None, description="Location of the sensor reading that triggered the alert"
+    )
     
     class Config:
         json_schema_extra = {
