@@ -46,6 +46,8 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); out
 .panel { background: linear-gradient(145deg, rgba(20, 31, 47, 0.98), rgba(15, 24, 37, 0.98)); border: 1px solid var(--border); border-radius: 13px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18); }
 .journey-progress { position: relative; overflow: hidden; padding: 16px 18px; margin: 0 0 16px; border-color: var(--ui-border, rgba(85, 201, 239, 0.28)); background: var(--ui-panel, var(--panel, rgba(20, 31, 47, 0.98))); }
 .shipment-map-dark .leaflet-tile { filter: brightness(0.68) invert(1) hue-rotate(180deg) saturate(0.7); }
+.shipment-map-ocean { background-color: #082a3b; }
+.shipment-map-ocean .leaflet-tile { filter: brightness(0.78) saturate(0.78) sepia(0.12) hue-rotate(145deg); }
 .journey-progress-heading, .journey-distance, .journey-locations { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .journey-progress-heading h2 { margin: 4px 0 0; color: var(--ui-text, var(--text, #eaf3fc)); font-size: 0.95rem; }
 .journey-progress-heading > strong { color: var(--ui-accent, var(--cyan, #0f766e)); font: 800 1.1rem ui-monospace, "Cascadia Code", Consolas, monospace; }
@@ -1287,6 +1289,43 @@ body {
   --ui-service-text: #f3c3d6;
 }
 
+:root[data-theme="ocean"] {
+  color-scheme: dark;
+  --ui-font-family: "Aptos", "Segoe UI", sans-serif;
+  --ui-button-radius: 9px;
+  --ui-button-shadow: 0 2px 7px rgba(1, 18, 31, 0.24);
+  --ui-primary-gradient: linear-gradient(125deg, #087e8b, #17648f);
+  --ui-primary-shadow: 0 4px 16px rgba(9, 123, 147, 0.28);
+  --ui-page: #071d2b;
+  --ui-surface: #0c2a3a;
+  --ui-surface-alt: #12394b;
+  --ui-text: #d3edf4;
+  --ui-heading: #f0fbff;
+  --ui-muted: #91b9c7;
+  --ui-border: #235166;
+  --ui-border-soft: #1b4255;
+  --ui-accent: #58d4e5;
+  --ui-accent-soft: #153f50;
+  --ui-brand: #12677c;
+  --ui-primary: #087e8b;
+  --ui-primary-text: #f2feff;
+  --ui-success-text: #9be5c8;
+  --ui-success-bg: #143b3b;
+  --ui-success-border: #2c7066;
+  --ui-warning-text: #f3d18b;
+  --ui-warning-bg: #3b3427;
+  --ui-warning-border: #6f6040;
+  --ui-danger-text: #f4a8b2;
+  --ui-danger-bg: #402730;
+  --ui-danger-border: #764654;
+  --ui-info-text: #9edce9;
+  --ui-info-bg: #153a4c;
+  --ui-chart-grid: #285064;
+  --ui-service-bg: #382b31;
+  --ui-service-border: #674750;
+  --ui-service-text: #efc7ce;
+}
+
 .workspace-shell {
   font-family: var(--ui-font-family);
   color: var(--ui-text);
@@ -1395,6 +1434,10 @@ body {
 
 :root[data-theme="aurora"] .brand-mark {
   background: linear-gradient(145deg, #5960bd, #8b53a7);
+}
+
+:root[data-theme="ocean"] .brand-mark {
+  background: linear-gradient(145deg, #087e8b, #17648f);
 }
 
 :root[data-theme="aurora"] .page-intro h1 {
