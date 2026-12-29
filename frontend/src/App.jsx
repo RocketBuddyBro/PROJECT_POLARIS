@@ -179,7 +179,7 @@ export default function App() {
                 <p className="arrival-banner">It has reached the destination successfully!</p>
                 <p className="status-modal-copy">
                   Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong> has
-                  successfully reached {dashboard.arrivalNotice.destination}.
+                  successfully reached {dashboard.diversion?.diverted_to || dashboard.arrivalNotice.destination}.
                 </p>
                 <button
                   className="button button-primary"

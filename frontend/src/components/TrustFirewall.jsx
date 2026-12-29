@@ -62,8 +62,15 @@ export function TrustFirewall({ reading, readings, risk }) {
     if (scores.authenticity === null && hmacValid !== null) {
       scores.authenticity = hmacValid ? 30 : 0;
     }
+    const componentValues = dimensions.map(([key]) => scores[key]);
+    const allKnown = componentValues.every((v) => typeof v === "number");
+    const derivedTotal = allKnown ? componentValues.reduce((sum, v) => sum + v, 0) : null;
+    const displayScore = typeof trust?.score === "number"
+      ? trust.score
+      : derivedTotal ?? reading?.trust_score ?? null;
     return {
       scores,
+      displayScore,
       physicallyImpossible,
       hmacValid,
       impossibleWithValidSignature: physicallyImpossible && hmacValid,
@@ -74,7 +81,7 @@ export function TrustFirewall({ reading, readings, risk }) {
     <article className={`panel trust-panel ${assessment.impossibleWithValidSignature ? "trust-warning" : ""}`}>
       <div className="panel-heading">
         <div><p className="eyebrow">TELEMETRY VERIFICATION</p><h2>Trust firewall</h2></div>
-        <span className="trust-total">{reading?.trust_score ?? "--"}<small> / 100</small></span>
+        <span className="trust-total">{assessment.displayScore ?? "--"}<small> / 100</small></span>
       </div>
       <p className="muted-copy">Component scores are shown only when supplied or derivable from readings.</p>
       <div className="trust-components">

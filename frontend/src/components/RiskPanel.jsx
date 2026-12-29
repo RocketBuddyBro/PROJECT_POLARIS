@@ -45,10 +45,10 @@ export function RiskPanel({ risk, recommendations }) {
       <div className="risk-score">
         <strong>{risk?.score ?? "--"}</strong><span>/ 100 risk score</span>
       </div>
-      <span className="muted-copy risk-scale-note">
+      <div className="muted-copy risk-scale-note" style={{ display: "block", marginBottom: "4px" }}>
         Badge = worst factor · score = weighted composite
-      </span>
-      <span className="data-origin">{risk?.source || "Awaiting risk service"}</span>
+      </div>
+      <div className="data-origin">{risk?.source || "Awaiting risk service"}</div>
       <h3>Contributing factors</h3>
       {factors.length ? (
         <ul className="factor-list">{factors.map((factor, index) => <li key={`${factorLabel(factor)}-${index}`}>{factorLabel(factor)}</li>)}</ul>
