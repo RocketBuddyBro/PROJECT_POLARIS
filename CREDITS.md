@@ -70,7 +70,7 @@ This document accompanies [LICENSE](LICENSE) (Apache License, Version 2.0) and [
 - **Frontend test suites:** Vitest (`App.test.jsx`, setup) and Playwright E2E configuration & specs (`frontend/tests/e2e/dashboard.spec.js`), plus `PROJECT_SESSION_REPORT.md`.
 - *Co-authorship note:* Three commits (`c8f9c4c`, `8e1e419`, `c801ec4`) carry `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`. Two duplicate commits (`4e7e3d4`, `98489e6`) share identical `git patch-id --stable` hashes with `c8f9c4c` and `8e1e419` and are excluded from LOC statistics below.
 
-### 3. Varun M (`VarunPrasath181`)
+### 3. Varun Prasath M (`VarunPrasath181`)
 **Primary areas:** Real environmental, space-weather, corridor, and cold-chain reference datasets (`data/`), and project demo presentation.
 - `data/nasa_power_route.json` — real NASA POWER daily solar irradiance, temperature, humidity, and wind route datasets.
 - `data/weather_fallback.json` — Open-Meteo route weather fallback snapshots.
@@ -109,7 +109,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 - **Author email mapping:** Git author display names do not always match GitHub usernames, so commits were mapped by email:
   - `chrisdariusf08@gmail.com` (`Chris`, `RocketBuddyBro`) → **Chris Darius Fredrick (`RocketBuddyBro`)**
   - `mugilansrinivasan08@gmail.com` (`Mugilan Srinivasan`) → **Mugilan S**
-  - `m.varun201975@gmail.com` (`VarunPrasath181`; `M. Varun Prasath` on merge PR #2) → **Varun M (`VarunPrasath181`)**
+  - `m.varun201975@gmail.com` (`VarunPrasath181`; `M. Varun Prasath` on merge PR #2) → **Varun Prasath M (`VarunPrasath181`)**
   - `harish.kae5@gmail.com` (`EMINENCE`) → **Harish.V (`EMINENCE`)**
   - `firetk.fx@gmail.com` (`Fir3TK`) → **U. Tushar Karthick (`Fir3TK`)**
 - **Merge commits excluded:** All **17 merge commits** are excluded (`--no-merges`) to prevent double-counting merged diffs.
@@ -134,7 +134,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 34 | 10,398 | 8,197 | **18,595** | 1,043 | 197 | -1 | **19,834** |
 | Mugilan S | 11 | 3,383 | 712 | **4,095** | 518 | 25 | 0 | **4,638** |
-| Varun M (`VarunPrasath181`) | 2 | 0 | 0 | **0** | 0 | 0 | 19,798 | **19,798** |
+| Varun Prasath M (`VarunPrasath181`) | 2 | 0 | 0 | **0** | 0 | 0 | 19,798 | **19,798** |
 | Harish.V (`EMINENCE`) | 4 | 334 | 144 | **478** | 0 | 0 | 0 | **478** |
 | U. Tushar Karthick (`Fir3TK`) | 4 | 846 | 136 | **982** | 658 | 140 | 154 | **1,934** |
 | **Project Total (reconciled)** | **55** | **14,961** | **9,189** | **24,150** | **2,219** | **362** | **19,951** | **46,682** |
@@ -147,7 +147,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 28 | 108 | 19,212 | 617 | 18,595 |
 | Mugilan S | 11 | 26 | 4,621 | 526 | 4,095 |
-| Varun M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
 | Harish.V (`EMINENCE`) | 2 | 13 | 749 | 271 | 478 |
 | U. Tushar Karthick (`Fir3TK`) | 2 | 15 | 1,094 | 112 | 982 |
 | **Project Total (reconciled)** | **43** | **118** | **25,676** | **1,526** | **24,150** |
@@ -158,7 +158,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 27 | 70 | 10,902 | 504 | 10,398 |
 | Mugilan S | 11 | 20 | 3,893 | 510 | 3,383 |
-| Varun M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
 | Harish.V (`EMINENCE`) | 2 | 8 | 602 | 268 | 334 |
 | U. Tushar Karthick (`Fir3TK`) | 2 | 12 | 957 | 111 | 846 |
 | **Project Total (reconciled)** | **42** | **76** | **16,354** | **1,393** | **14,961** |
@@ -169,7 +169,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 19 | 38 | 8,310 | 113 | 8,197 |
 | Mugilan S | 6 | 6 | 728 | 16 | 712 |
-| Varun M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
 | Harish.V (`EMINENCE`) | 1 | 5 | 147 | 3 | 144 |
 | U. Tushar Karthick (`Fir3TK`) | 2 | 3 | 137 | 1 | 136 |
 | **Project Total (reconciled)** | **28** | **42** | **9,322** | **133** | **9,189** |
@@ -180,7 +180,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 11 | 26 | 2,016 | 973 | 1,043 |
 | Mugilan S | 5 | 5 | 540 | 22 | 518 |
-| Varun M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
 | Harish.V (`EMINENCE`) | 0 | 0 | 0 | 0 | 0 |
 | U. Tushar Karthick (`Fir3TK`) | 4 | 22 | 889 | 231 | 658 |
 | **Project Total (reconciled)** | **20** | **29** | **3,445** | **1,226** | **2,219** |
@@ -193,7 +193,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 2 | 3 | 43 | 44 | -1 |
 | Mugilan S | 0 | 0 | 0 | 0 | 0 |
-| Varun M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
+| Varun Prasath M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
 | Harish.V (`EMINENCE`) | 0 | 0 | 0 | 0 | 0 |
 | U. Tushar Karthick (`Fir3TK`) | 2 | 5 | 154 | 0 | 154 |
 | **Project Total (reconciled)** | **6** | **13** | **20,000** | **49** | **19,951** |
@@ -206,7 +206,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 5 | 8 | 215 | 18 | 197 |
 | Mugilan S | 1 | 4 | 26 | 1 | 25 |
-| Varun M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
 | Harish.V (`EMINENCE`) | 2 | 1 | 3 | 3 | 0 |
 | U. Tushar Karthick (`Fir3TK`) | 2 | 8 | 145 | 5 | 140 |
 | **Project Total (reconciled)** | **10** | **13** | **389** | **27** | **362** |
@@ -217,7 +217,7 @@ All figures below represent a **historical snapshot** measured at **`HEAD = b4fe
 |---|---:|---:|---:|---:|---:|
 | Chris Darius Fredrick (`RocketBuddyBro`) | 34 | 145 | 21,486 | 1,652 | 19,834 |
 | Mugilan S | 11 | 35 | 5,187 | 549 | 4,638 |
-| Varun M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
+| Varun Prasath M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
 | Harish.V (`EMINENCE`) | 4 | 14 | 752 | 274 | 478 |
 | U. Tushar Karthick (`Fir3TK`) | 4 | 50 | 2,282 | 348 | 1,934 |
 | **Project Total (reconciled)** | **55** | **173** | **49,510** | **2,828** | **46,682** |
