@@ -6,7 +6,7 @@ import App from "./App";
 import { TrustFirewall } from "./components/TrustFirewall";
 
 vi.mock("react-leaflet", () => ({
-  MapContainer: ({ children }) => <div data-testid="map">{children}</div>,
+  MapContainer: ({ children, className }) => <div data-testid="map" className={className}>{children}</div>,
   Marker: ({ children }) => <div>{children}</div>,
   Polyline: () => null,
   Popup: ({ children }) => <div>{children}</div>,
