@@ -828,8 +828,18 @@ class SimulationEngine:
                 # A cold-depot diversion is a checkpoint, then the shipment
                 # continues from there to its original destination.
                 if state.route_progress >= 1.0 and state.diversion and state.diversion.get("original_destination"):
-                    event = await self.resume_from_diverted_depot(shipment_id)
-                    if event:
+                    # Hold at the depot until the operator acknowledges the
+                    # checkpoint popup. The frontend resumes via the existing
+                    # restore_original reroute action after Continue journey.
+                    if not state.diversion.get("depot_reached"):
+                        state.diversion["depot_reached"] = True
+                        event = {
+                            "event": "depot_reached",
+                            "shipment_id": shipment_id,
+                            "depot_name": state.diversion.get("target_name") or "Cold depot",
+                            "destination": state.diversion["original_destination"].get("name") or "original destination",
+                            "timestamp": datetime.utcnow().isoformat(),
+                        }
                         for callback in self._simulation_event_callbacks:
                             try:
                                 if asyncio.iscoroutinefunction(callback):

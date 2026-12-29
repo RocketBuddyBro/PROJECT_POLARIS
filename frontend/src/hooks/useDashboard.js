@@ -224,13 +224,7 @@ export function useDashboard() {
       kind: "depot",
       timestamp: data.timestamp,
     });
-    setDiversion(null);
-    setRouteOverride({
-      target_type: "restore_original",
-      diverted_to: data.destination,
-      coordinates: data.coordinates,
-    });
-    setNotice(`Cold depot reached — continuing to ${data.destination}`);
+    setNotice(`Cold depot reached — waiting to continue to ${data.destination}`);
   }, [selectedId]);
 
   // Intelligence refresh (audit #8): risk/recommendations otherwise move on
@@ -896,17 +890,25 @@ export function useDashboard() {
   };
 
   const dismissArrivalNotice = useCallback(() => {
-    setArrivalNotice((current) => {
-      if (current) {
-        // Record the dismissal so a refresh post-arrival does not re-open
-        // the blocking overlay (audit #2).
-        if (current.kind !== "depot") {
-          writeArrivalDismissals({ ...readArrivalDismissals(), [current.shipmentId]: true });
-        }
-      }
-      return null;
-    });
-  }, []);
+    const current = arrivalNotice;
+    if (!current) return;
+    setArrivalNotice(null);
+    if (current.kind === "depot") {
+      setRerouteBusy(true);
+      rerouteShipment(current.shipmentId, { target_type: "restore_original" })
+        .then((result) => {
+          setDiversion(null);
+          setRouteOverride(result);
+          setNotice(`Continuing journey to ${result?.diverted_to || "the destination"}`);
+        })
+        .catch((cause) => setError(cause.message))
+        .finally(() => setRerouteBusy(false));
+      return;
+    }
+    // Record the dismissal so a refresh post-arrival does not re-open
+    // the blocking overlay (audit #2).
+    writeArrivalDismissals({ ...readArrivalDismissals(), [current.shipmentId]: true });
+  }, [arrivalNotice]);
 
   // Debounced speed commit (audit #5): dragging the slider fires an input
   // event per pixel, which used to mean one POST per tick. Flush once the
