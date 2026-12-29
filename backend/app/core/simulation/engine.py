@@ -48,6 +48,12 @@ class SimulationState:
     # across the diversion instead of snapping back to the time-only
     # interpolation of the original journey.
     diversion: Optional[dict] = None
+    # Distance-calibration anchor: planned-corridor length (km), captured
+    # when the start geometry is resolved. Route progress advances by real
+    # distance per tick, so diverted/resumed legs travel at the same km/h
+    # as the main corridor instead of crawling through a short leg at
+    # fraction-per-tick pace.
+    reference_total_km: float = 0.0
 
 
 @dataclass
@@ -163,6 +169,7 @@ class SimulationEngine:
         self._polylines[shipment.shipment_id] = self._build_polyline(
             [(point.lat, point.lon) for point in route]
         )
+        reference_total_km = self._polylines[shipment.shipment_id]["total_km"]
         self._primed_ids.discard(shipment.shipment_id)
         
         # Initialize simulation state
@@ -180,6 +187,7 @@ class SimulationEngine:
             sequence_number=initial_sequence_number,
             location=shipment.origin,
             setpoint_temp=(spec.min_temp + spec.max_temp) / 2.0,
+            reference_total_km=reference_total_km,
         )
         
         self.simulations[shipment.shipment_id] = state
@@ -325,7 +333,22 @@ class SimulationEngine:
         
         # Update route progress incrementally so changing the demo speed
         # multiplier accelerates smoothly without jumping the truck position.
-        progress_step = (self.update_interval * self.speed_multiplier) / 36000.0
+        # Distance-calibrated: each tick advances the truck by the same real
+        # distance it covers on the planned corridor, so diverted and resumed
+        # legs travel at the same km/h as the main route instead of crawling
+        # through a short leg at fraction-per-tick pace. On an unmodified
+        # route (reference == active total) this reduces to the original
+        # fraction-per-tick step exactly.
+        polyline = self._polylines.get(state.shipment_id) or {}
+        total_km = float(polyline.get("total_km") or 0.0)
+        reference_km = float(state.reference_total_km or 0.0)
+        if total_km > 0 and reference_km > 0:
+            distance_step_km = (
+                reference_km * (self.update_interval * self.speed_multiplier) / 36000.0
+            )
+            progress_step = distance_step_km / total_km
+        else:
+            progress_step = (self.update_interval * self.speed_multiplier) / 36000.0
         state.route_progress = min(1.0, state.route_progress + progress_step)
         
         # Update location based on route progress
@@ -446,6 +469,13 @@ class SimulationEngine:
         )
         if len(points) >= 2:
             self._polylines[shipment_id] = self._build_polyline(points)
+            # The road geometry is what the truck actually runs on: keep the
+            # distance-calibration anchor in step. Pre-splice only — after a
+            # diversion the reference stays the planned-corridor length so
+            # every leg plays at the same real-world pace.
+            state = self.simulations.get(shipment_id)
+            if state is not None:
+                state.reference_total_km = self._polylines[shipment_id]["total_km"]
 
     @staticmethod
     def _points_from_geojson(coordinates) -> List[Tuple[float, float]]:

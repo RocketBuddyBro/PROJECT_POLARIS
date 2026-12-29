@@ -506,3 +506,54 @@ def test_demo_reset_clears_diversion_state(tmp_path, monkeypatch):
         # Fresh audit chain (single demo_reset entry) still verifies.
         verification = client.get("/api/audit/verify").json()
         assert verification["valid"] is True
+
+
+def test_diverted_leg_matches_main_route_kmh(tmp_path, monkeypatch):
+    """Distance-calibrated progress: a diverted leg covers the same real
+    distance per tick as the planned corridor, so diverted and non-diverted
+    routes travel at the same speed instead of the short leg crawling."""
+    monkeypatch.setattr(
+        settings, "database_url", f"sqlite:///{tmp_path / 'leg-speed.db'}"
+    )
+
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        _start(runtime, fake=FakeRoutingClient())
+        engine = runtime.engine
+        state = engine.get_simulation(SHIPMENT_ID)
+        engine.speed_multiplier = 1.0
+
+        # The first tick primes the road geometry; the calibration anchor
+        # must track the geometry the truck actually runs on.
+        asyncio.run(engine.prime_route_geometry(SHIPMENT_ID))
+        reference_km = state.reference_total_km
+        assert reference_km == pytest.approx(
+            engine._polylines[SHIPMENT_ID]["total_km"]
+        )
+        assert reference_km > 0
+
+        expected_km_per_tick = (
+            reference_km * engine.update_interval * engine.speed_multiplier
+            / 36000.0
+        )
+
+        # Main corridor: km covered per tick.
+        before = state.route_progress
+        engine._update_simulation(state)
+        main_km = (state.route_progress - before) * reference_km
+        assert main_km == pytest.approx(expected_km_per_tick)
+
+        # Divert to the nearest depot, then tick on the shorter leg.
+        live = engine._point_along(engine._polylines[SHIPMENT_ID], 0.45)
+        state.location = Location(lat=live[0], lon=live[1])
+        state.route_progress = 0.45
+        response = client.post(f"/api/shipments/{SHIPMENT_ID}/reroute")
+        assert response.status_code == 200
+        new_total = engine._polylines[SHIPMENT_ID]["total_km"]
+        assert new_total != pytest.approx(reference_km)
+
+        before = state.route_progress
+        engine._update_simulation(state)
+        diverted_km = (state.route_progress - before) * new_total
+        # Same real-world pace on both legs — that is the whole point.
+        assert diverted_km == pytest.approx(expected_km_per_tick, rel=1e-9)
