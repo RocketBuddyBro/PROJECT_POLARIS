@@ -234,8 +234,14 @@ def test_risk_and_recommendation_endpoints(tmp_path, monkeypatch):
         assert client.get("/api/shipments/NOPE/risk").status_code == 404
         assert client.get("/api/shipments/NOPE/recommendations").status_code == 404
 
-        # Known shipment, no telemetry yet → 404.
-        assert client.get("/api/shipments/API-001/risk").status_code == 404
+        # Known shipment, no telemetry yet → explicit idle state (200),
+        # not a 404: the dashboard polls these before the first tick.
+        risk_idle = client.get("/api/shipments/API-001/risk")
+        assert risk_idle.status_code == 200
+        assert risk_idle.json()["status"] == "idle"
+        recs_idle = client.get("/api/shipments/API-001/recommendations")
+        assert recs_idle.status_code == 200
+        assert recs_idle.json()["status"] == "idle"
 
         # Process one telemetry reading.
         asyncio.run(

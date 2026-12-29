@@ -403,7 +403,16 @@ class RuntimeState:
             self._latest_assessments[reading.shipment_id] = assessment
 
         # 8. Alert generation (legacy rules + pipeline-driven alerts).
+        # Thermostat-aware expectation when the cargo spec is known (same
+        # setpoint the intelligence engine uses), so healthy in-band
+        # telemetry does not trip the unreported-failure rule.
         equipment_window = history[-10:]
+        equipment_setpoint = None
+        if shipment is not None:
+            equipment_spec = shipment.holdover_spec
+            equipment_setpoint = (
+                equipment_spec.min_temp + equipment_spec.max_temp
+            ) / 2.0
         equipment_alert = self.intelligence_engine.equipment_monitor.detect_failure(
             compressor_status=reading.compressor_status,
             temperature_history=[r.temperature for r in equipment_window]
@@ -412,6 +421,7 @@ class RuntimeState:
             + [reading.timestamp.timestamp()],
             ambient_temp=ambient,
             door_open=reading.door_state.value == "open",
+            setpoint_temp=equipment_setpoint,
         )
         alert = self._build_alert(
             reading,

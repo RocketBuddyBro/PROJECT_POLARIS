@@ -1,6 +1,9 @@
 """Tests for holdover time estimation."""
 
-from app.core.intelligence.holdover import HoldoverEstimator
+from app.core.intelligence.holdover import (
+    HoldoverEstimator,
+    _MAX_PROJECTION_SECONDS,
+)
 from app.core.simulation.thermal import CompressorState, DoorState, ThermalModel
 from app.models.sensor import (
     CompressorStatus,
@@ -60,8 +63,14 @@ def test_failed_compressor_warms_toward_boundary(estimator):
     assert result.method == "physics_projection"
 
 
-def test_working_compressor_cools_toward_freeze(estimator):
-    """Strong cooling drives temperature below the 2°C freeze threshold."""
+def test_working_compressor_with_thermostat_holds_band(estimator):
+    """A working compressor cycles around the setpoint — no paper freeze.
+
+    Legacy full-blast cooling drove the projection below the 2°C freeze
+    threshold within minutes (the -42°C artifact behind the false
+    "safe-band exit in 3 min" verdict). With the thermostat wired to the
+    cargo band midpoint, a healthy projection reaches the horizon.
+    """
     result = estimator.estimate_remaining_time(
         current_temp=4.0,
         ambient_temp=32.0,
@@ -70,8 +79,7 @@ def test_working_compressor_cools_toward_freeze(estimator):
         cargo_type="vaccine",
     )
     assert not result.is_exhausted
-    assert result.remaining_seconds is not None
-    assert result.remaining_seconds < 600  # freeze crossing comes quickly
+    assert result.remaining_seconds == _MAX_PROJECTION_SECONDS
 
 
 def test_door_open_speeds_warming(estimator):

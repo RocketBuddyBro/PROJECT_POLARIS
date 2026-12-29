@@ -41,6 +41,14 @@ _FROZEN_MIN_EXPECTED_CHANGE = 0.25
 # Model uncertainty growth, in degrees Celsius per square root minute.
 _MODEL_UNCERTAINTY_PER_SQRT_MINUTE = 0.1
 
+# Minimum wall-clock window for the rate-of-change check. The engine
+# advances physics by a fixed step per tick while reading timestamps are
+# wall-clock, so short windows mix the two: a normal ±0.2 °C sensor wiggle
+# over a ~2 s tick divides out to several °C/min and masquerades as a rate
+# contradiction on perfectly healthy cargo. Below this window the absolute
+# temperature band check still polices impossible jumps.
+_RATE_CHECK_MIN_INTERVAL_SECONDS = 15.0
+
 
 _CLOSED_COOLING_TEMP_RISE = 1.5  # °C rise with closed door + working compressor
 
@@ -250,12 +258,31 @@ class PhysicsValidator:
         tolerance: float,
         contradictions: List[str],
     ) -> Dict[str, object]:
-        """Compare observed dT/dt with the model-projected dT/dt."""
+        """Compare observed dT/dt with the model-projected dT/dt.
+
+        Short windows (< 15 s) skip the rate comparison entirely: the
+        physics step is fixed while timestamps are wall-clock, so any
+        sensor noise or tick jitter gets amplified into a fake rate
+        contradiction. Impossible jumps in short windows are still
+        caught by the absolute temperature band check.
+        """
         if elapsed <= 0 or predicted is None:
             return {
                 "name": "temperature_rate",
                 "passed": True,
                 "detail": "Insufficient elapsed time for rate validation.",
+            }
+
+        if elapsed < _RATE_CHECK_MIN_INTERVAL_SECONDS:
+            return {
+                "name": "temperature_rate",
+                "passed": True,
+                "detail": (
+                    f"Interval {elapsed:.1f}s below the "
+                    f"{_RATE_CHECK_MIN_INTERVAL_SECONDS:.0f}s minimum "
+                    "window; rate check skipped to avoid amplifying "
+                    "sensor noise and tick jitter."
+                ),
             }
 
         elapsed_minutes = elapsed / 60.0

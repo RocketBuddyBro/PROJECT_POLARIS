@@ -88,6 +88,69 @@ def test_restarting_simulation_continues_telemetry_sequence(tmp_path, monkeypatc
         assert runtime.list_readings(shipment_id, limit=1)[0].sequence_number == 369
 
 
+def test_restart_of_running_simulation_preserves_journey(tmp_path, monkeypatch):
+    """Double-Start / page refresh must not teleport the truck to origin.
+
+    The sequence-reseed fix stopped replay rejection on restart, but the
+    engine still rebuilt the state from scratch: route_progress snapped
+    back to 0.0 and the location to the origin mid-journey. Start is now
+    idempotent while a simulation is live; a stop-then-start is a fresh
+    run again.
+    """
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        f"sqlite:///{tmp_path / 'restart-teleport.db'}",
+    )
+
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        shipment_id = "VAC-CHN-BLR-001"
+
+        first = client.post(
+            "/api/simulation/start",
+            params={"shipment_id": shipment_id},
+        )
+        assert first.status_code == 200
+        assert first.json()["status"] == "started"
+
+        state = runtime.engine.get_simulation(shipment_id)
+        for _ in range(3):
+            runtime.engine._update_simulation(state)
+        progress_before = state.route_progress
+        assert progress_before > 0.0
+        location_before = state.location
+        sequence_before = state.sequence_number
+
+        second = client.post(
+            "/api/simulation/start",
+            params={"shipment_id": shipment_id},
+        )
+        assert second.status_code == 200
+        assert second.json()["status"] == "already_running"
+
+        preserved = runtime.engine.get_simulation(shipment_id)
+        assert preserved is state
+        assert preserved.route_progress == progress_before
+        assert preserved.location == location_before
+        assert preserved.sequence_number == sequence_before
+
+        # After a stop, Start is a genuinely fresh run again.
+        stopped = client.post(
+            "/api/simulation/stop",
+            params={"shipment_id": shipment_id},
+        )
+        assert stopped.status_code == 200
+        third = client.post(
+            "/api/simulation/start",
+            params={"shipment_id": shipment_id},
+        )
+        assert third.json()["status"] == "started"
+        fresh = runtime.engine.get_simulation(shipment_id)
+        assert fresh is not state
+        assert fresh.route_progress == 0.0
+
+
 def test_demo_fast_forward_moves_active_simulation_to_destination(tmp_path, monkeypatch):
     monkeypatch.setattr(
         settings,

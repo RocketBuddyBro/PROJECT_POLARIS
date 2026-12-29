@@ -37,11 +37,24 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  // Idle intelligence state: 200 + status "idle" until the first tick.
   await page.route("**/api/shipments/*/risk", (route) =>
-    route.fulfill({ status: 404, json: { detail: "Not available yet" } }),
+    route.fulfill({
+      json: {
+        status: "idle",
+        shipment_id: shipment.shipment_id,
+        detail: "No telemetry processed yet.",
+      },
+    }),
   );
   await page.route("**/api/shipments/*/recommendations", (route) =>
-    route.fulfill({ status: 404, json: { detail: "Not available yet" } }),
+    route.fulfill({
+      json: {
+        status: "idle",
+        shipment_id: shipment.shipment_id,
+        detail: "No telemetry processed yet.",
+      },
+    }),
   );
   await page.route("**/api/environmental/route/*", (route) =>
     route.fulfill({ status: 404, json: { detail: "Not available yet" } }),

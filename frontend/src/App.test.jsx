@@ -197,6 +197,84 @@ describe("POLARIS dashboard", () => {
     await waitFor(() => expect(screen.getByText("Simulation stopped")).toBeInTheDocument());
   });
 
+  it("keeps the journey on screen when Start hits an already-running simulation", async () => {
+    const user = userEvent.setup();
+    globalThis.fetch = createFetchMock({
+      "/history": {
+        readings: [{
+          reading_id: "mid-journey-reading",
+          shipment_id: shipment.shipment_id,
+          timestamp: new Date().toISOString(),
+          temperature: 4.6,
+          humidity: 65,
+          compressor_status: "working",
+          door_state: "closed",
+          trust_score: 96,
+          sequence_number: 42,
+          location: { lat: 13.02, lon: 79.9 },
+        }],
+      },
+      "/api/simulation/start": {
+        status: "already_running",
+        shipment_id: shipment.shipment_id,
+        message: "Simulation already running — journey preserved",
+      },
+    });
+    render(<App />);
+
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Simulation already running — journey preserved"),
+      ).toBeInTheDocument(),
+    );
+    // The server preserved the live journey: the running history must
+    // stay on screen (no rewind-to-origin wipe).
+    expect(screen.getByText("4.6°C")).toBeInTheDocument();
+  });
+
+  it("treats idle intelligence payloads as no-data and keeps the local fallback", async () => {
+    globalThis.fetch = createFetchMock({
+      "/history": {
+        readings: [{
+          reading_id: "idle-window-reading",
+          shipment_id: shipment.shipment_id,
+          timestamp: new Date().toISOString(),
+          temperature: 4.2,
+          humidity: 65,
+          compressor_status: "working",
+          door_state: "closed",
+          trust_score: 96,
+          sequence_number: 1,
+        }],
+      },
+      "/risk": {
+        status: "idle",
+        shipment_id: shipment.shipment_id,
+        detail: "No telemetry processed yet.",
+      },
+      "/recommendations": {
+        status: "idle",
+        shipment_id: shipment.shipment_id,
+        detail: "No telemetry processed yet.",
+      },
+    });
+    render(<App />);
+
+    // 4.2 °C sits inside the 2–8 °C band: the local estimate says LOW.
+    // An idle payload must not surface as an UNKNOWN service badge.
+    expect(
+      await screen.findByText("LOW", { selector: ".risk-badge" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("risk service")).not.toBeInTheDocument();
+    // The local-estimate recommendation fallback still shows.
+    expect(
+      screen.getByText(/Continue monitoring; cargo is currently within its safe range/),
+    ).toBeInTheDocument();
+  });
+
   it("opens an audit integrity popup and displays the verification result", async () => {
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");

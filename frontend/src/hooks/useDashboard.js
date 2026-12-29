@@ -45,6 +45,14 @@ function distanceKm(from, to) {
   return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
 }
 
+// The intelligence endpoints answer with {"status": "idle"} until the
+// first telemetry tick (a normal state, not a failure). Treat that like
+// "no data" so the UI falls back to the local estimate instead of
+// rendering an empty service payload.
+function unwrapIntelligence(value) {
+  return value && value.status === "idle" ? null : value;
+}
+
 function unwrapList(value) {
   if (Array.isArray(value)) return value;
   if (Array.isArray(value?.recommendations)) return value.recommendations;
@@ -236,8 +244,18 @@ export function useDashboard() {
       }
       if (results[1].status === "fulfilled") setAlerts(results[1].value || []);
       else setAlertError("Unable to load alerts; retrying automatically.");
-      setRiskService(results[2].status === "fulfilled" ? results[2].value : null);
-      setRecommendations(results[3].status === "fulfilled" ? unwrapList(results[3].value) : null);
+      const riskValue =
+        results[2].status === "fulfilled"
+          ? unwrapIntelligence(results[2].value)
+          : null;
+      setRiskService(riskValue);
+      // Idle maps to null (not an empty list) so the local-estimate
+      // recommendation fallback still shows, exactly as before.
+      const recValue =
+        results[3].status === "fulfilled"
+          ? unwrapIntelligence(results[3].value)
+          : null;
+      setRecommendations(recValue === null ? null : unwrapList(recValue));
       setEnvironmental(results[4].status === "fulfilled" ? results[4].value : null);
       setRerouteOptions(results[5].status === "fulfilled" ? results[5].value : null);
       setNearbyDepots(
@@ -266,8 +284,16 @@ export function useDashboard() {
         requestJson(shipmentPath(selectedId, "/nearby-depots")),
       ]);
       if (!active) return;
-      setRiskService(riskResult.status === "fulfilled" ? riskResult.value : null);
-      setRecommendations(recommendationResult.status === "fulfilled" ? unwrapList(recommendationResult.value) : null);
+      const riskValue =
+        riskResult.status === "fulfilled"
+          ? unwrapIntelligence(riskResult.value)
+          : null;
+      setRiskService(riskValue);
+      const recValue =
+        recommendationResult.status === "fulfilled"
+          ? unwrapIntelligence(recommendationResult.value)
+          : null;
+      setRecommendations(recValue === null ? null : unwrapList(recValue));
       setEnvironmental(environmentalResult.status === "fulfilled" ? environmentalResult.value : null);
       setRerouteOptions(rerouteResult.status === "fulfilled" ? rerouteResult.value : null);
       // Depot distances re-sort as the truck moves (Emergency Divert).
@@ -434,22 +460,28 @@ export function useDashboard() {
   }, [selectedId, recordAuthFailure, authFailureText]);
 
   const startSimulation = async () => {
+    let result = null;
+    const started = await runSimulationAction(async () => {
+      result = await requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" });
+      return result;
+    }, "Simulation started", true);
+    if (!started) return;
+    if (result?.status === "already_running") {
+      // The server preserved the live journey (double-click / refresh while
+      // running). Keep the map position, history, and any diversion on
+      // screen — nothing was rewound.
+      setNotice("Simulation already running — journey preserved");
+      return;
+    }
     // A fresh start rebuilds the original route server-side; any stale
     // diversion override must not survive into the new run.
     setDiversion(null);
     setRouteOverride(null);
-    const started = await runSimulationAction(
-      () => requestJson(`/api/simulation/start?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
-      "Simulation started",
-      true,
-    );
-    if (started) {
-      // A fresh run starts at the origin. Drop the completed run's history so
-      // the progress bar and map immediately reflect the new journey.
-      setReadings([]);
-      arrivalNotified.current.delete(selectedId);
-      setArrivalNotice(null);
-    }
+    // A fresh run starts at the origin. Drop the completed run's history so
+    // the progress bar and map immediately reflect the new journey.
+    setReadings([]);
+    arrivalNotified.current.delete(selectedId);
+    setArrivalNotice(null);
   };
   const fastForwardJourney = () => runSimulationAction(
     async () => {

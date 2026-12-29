@@ -60,12 +60,20 @@ class EquipmentHealthMonitor:
         timestamps: Optional[List[float]] = None,
         ambient_temp: Optional[float] = None,
         door_open: bool = False,
+        setpoint_temp: Optional[float] = None,
     ) -> EquipmentAlert:
         """Detect equipment problems from status + temperature history.
 
         ``temperature_history``/``timestamps`` must be aligned and cover a
         window of at least ``_MIN_WINDOW_SECONDS`` for behavioural checks;
         otherwise only status-based detection runs.
+
+        ``setpoint_temp`` makes the physics expectation thermostat-aware:
+        a working compressor cycles around the cargo setpoint instead of
+        running at full capacity, so the expectation holds the band.
+        Without it the expectation assumes full-blast cooling, which a
+        healthy thermostat-controlled cargo legitimately runs warmer
+        than — that mismatch would look like an unreported failure.
         """
         ambient = ambient_temp if ambient_temp is not None else self.ambient_temp
 
@@ -102,16 +110,23 @@ class EquipmentHealthMonitor:
             return EquipmentAlert(has_alert=False, alert_type=None, severity=None, reason=None)
 
         # Integrate the physics expectation from the window start to the end
-        # (compressor reported working, current door state). The model is
-        # linear in T, so a single Euler step across the window is accurate.
+        # (compressor reported working, current door state, thermostat
+        # cycling around the cargo setpoint when supplied). Stepped
+        # integration is required because thermostat cycling is
+        # state-dependent; with no setpoint the conditions stay constant
+        # and the stepped exact solution composes to the same result as a
+        # single step across the window.
         door_state = _door_state(door_open)
-        predicted = self.thermal_model.calculate_temperature_step(
-            temperature_history[0],
-            ambient,
-            CompressorState.WORKING,
-            door_state,
-            span,
+        trajectory = self.thermal_model.simulate_trajectory(
+            initial_temp=temperature_history[0],
+            ambient_temp=ambient,
+            compressor_state=CompressorState.WORKING,
+            door_state=door_state,
+            duration=span,
+            time_step=60.0,
+            setpoint_temp=setpoint_temp,
         )
+        predicted = trajectory[-1][1] if trajectory else temperature_history[0]
         deviation = temperature_history[-1] - predicted
 
         # 3. Warming much faster than physics allows while "working".

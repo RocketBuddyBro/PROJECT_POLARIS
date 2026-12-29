@@ -54,6 +54,7 @@ class HoldoverEstimator:
         compressor_state: CompressorState,
         door_state: DoorState,
         cargo_type: str,
+        setpoint_temp: Optional[float] = None,
     ) -> HoldoverEstimate:
         """Estimate seconds until internal temperature leaves the safe band.
 
@@ -62,8 +63,16 @@ class HoldoverEstimator:
         ``min_temp`` ends the estimate. ``remaining_seconds`` is capped at
         the projection horizon (meaning "at least the horizon") when the
         temperature never leaves the band.
+
+        ``setpoint_temp`` enables thermostat cycling for a working
+        compressor (defaults to the safe-band midpoint); without it the
+        projection runs the compressor at full capacity and a healthy
+        shipment appears to freeze on paper within minutes.
         """
         profile = self.profiles.get_profile(cargo_type)
+
+        if setpoint_temp is None:
+            setpoint_temp = (profile.min_temp + profile.max_temp) / 2.0
 
         if current_temp > profile.max_temp or current_temp < profile.min_temp:
             return HoldoverEstimate(
@@ -81,7 +90,8 @@ class HoldoverEstimator:
         while elapsed < _MAX_PROJECTION_SECONDS:
             dt = min(_PROJECTION_STEP_SECONDS, _MAX_PROJECTION_SECONDS - elapsed)
             temp = self.thermal_model.calculate_temperature_step(
-                temp, ambient_temp, compressor_state, door_state, dt
+                temp, ambient_temp, compressor_state, door_state, dt,
+                setpoint_temp=setpoint_temp,
             )
             elapsed += dt
 
@@ -95,7 +105,8 @@ class HoldoverEstimator:
                     method="physics_projection",
                     assumptions=(
                         f"Lumped thermal model; {compressor_state.value} compressor, "
-                        f"{door_state.value} door, ambient {ambient_temp:.1f}°C held constant. "
+                        f"{door_state.value} door, ambient {ambient_temp:.1f}°C held constant, "
+                        f"thermostat setpoint {setpoint_temp:.1f}°C. "
                         "Not an authoritative measurement."
                     ),
                 )

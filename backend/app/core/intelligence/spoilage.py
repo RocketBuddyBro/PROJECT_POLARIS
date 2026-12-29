@@ -145,17 +145,26 @@ class SpoilagePredictor:
         budget = float(profile.max_excursion_time)
         ratio = excursion_seconds / budget if budget > 0 else 1.0
 
-        # Holdover projection under current conditions.
+        # Holdover projection under current conditions. The cargo setpoint
+        # (safe-band midpoint) lets the thermal model cycle a working
+        # compressor instead of projecting an unbounded full-blast freeze.
+        setpoint = (profile.min_temp + profile.max_temp) / 2.0
         estimate = self.holdover.estimate_remaining_time(
             current_temp=current_temp,
             ambient_temp=ambient_temp,
             compressor_state=compressor_state,
             door_state=door_state,
             cargo_type=cargo_type,
+            setpoint_temp=setpoint,
         )
 
         predicted_temp_1hr = self.predict_temperature(
-            current_temp, ambient_temp, compressor_state, door_state, seconds=3600
+            current_temp,
+            ambient_temp,
+            compressor_state,
+            door_state,
+            seconds=3600,
+            setpoint_temp=setpoint,
         )
 
         # ---- Level determination (documented heuristics) ----
@@ -249,8 +258,14 @@ class SpoilagePredictor:
             CompressorState.WORKING if compressor_working else CompressorState.FAILED
         )
 
+        setpoint = (profile.min_temp + profile.max_temp) / 2.0
         predicted_1hr = self.predict_temperature(
-            current_temp, ambient_temp, compressor_state, door_state, seconds=3600
+            current_temp,
+            ambient_temp,
+            compressor_state,
+            door_state,
+            seconds=3600,
+            setpoint_temp=setpoint,
         )
 
         estimate = self.holdover.estimate_remaining_time(
@@ -259,6 +274,7 @@ class SpoilagePredictor:
             compressor_state=compressor_state,
             door_state=door_state,
             cargo_type=cargo_type,
+            setpoint_temp=setpoint,
         )
 
         if estimate.is_exhausted:
@@ -314,8 +330,15 @@ class SpoilagePredictor:
         compressor_state: CompressorState,
         door_state: DoorState,
         seconds: float = 3600,
+        setpoint_temp: Optional[float] = None,
     ) -> float:
-        """Project internal temperature ``seconds`` ahead via the thermal model."""
+        """Project internal temperature ``seconds`` ahead via the thermal model.
+
+        ``setpoint_temp`` enables the thermostat cycling so a working
+        compressor holds the cargo band instead of projecting a full-blast
+        freeze; without it the projection runs the compressor at full
+        capacity (legacy behaviour).
+        """
         trajectory = self.thermal_model.simulate_trajectory(
             initial_temp=current_temp,
             ambient_temp=ambient_temp,
@@ -323,6 +346,7 @@ class SpoilagePredictor:
             door_state=door_state,
             duration=seconds,
             time_step=60.0,
+            setpoint_temp=setpoint_temp,
         )
         if not trajectory:
             return current_temp

@@ -42,6 +42,12 @@ async def start_simulation(
     if not shipment:
         raise HTTPException(status_code=404, detail="Shipment not found")
 
+    # Idempotent start: if the simulation is already live (double-click,
+    # page refresh re-issuing Start), the engine preserves the journey
+    # instead of rewinding the truck to the origin. Report that honestly
+    # so the UI can keep the current history/position on screen.
+    already_running = runtime.engine.get_simulation(shipment_id) is not None
+
     # Seed the box temperature at the midpoint of the cargo's safe band so a
     # healthy shipment starts in spec. The old fixed 4.0 °C engine default sat
     # exactly on the produce band floor (4–12 °C), which tripped the spoilage
@@ -62,9 +68,13 @@ async def start_simulation(
         initial_sequence_number=latest_sequence_number,
     )
     return {
-        "status": "started",
+        "status": "already_running" if already_running else "started",
         "shipment_id": shipment_id,
-        "message": "Simulation started"
+        "message": (
+            "Simulation already running — journey preserved"
+            if already_running
+            else "Simulation started"
+        ),
     }
 
 

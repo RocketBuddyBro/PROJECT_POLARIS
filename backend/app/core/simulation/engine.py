@@ -38,6 +38,11 @@ class SimulationState:
     location: Optional[Location] = None
     tamper_active: bool = False
     signal_loss: bool = False
+    # Cargo thermostat setpoint (°C): midpoint of the shipment's safe
+    # band. A working compressor cycles around it instead of running at
+    # full capacity, so healthy telemetry holds the band instead of
+    # drifting toward the model's unbounded full-cooling equilibrium.
+    setpoint_temp: Optional[float] = None
     # Plan B diversion anchor (Patch #7): set by divert_to() when the
     # route is spliced onto a new target. Keeps route_progress continuous
     # across the diversion instead of snapping back to the time-only
@@ -134,6 +139,15 @@ class SimulationEngine:
         Returns:
             Initial simulation state
         """
+        # Idempotent start: double-clicking Start, or a page refresh that
+        # re-issues Start while the simulation is live, must not rewind the
+        # truck to the origin. The running state (route progress, location,
+        # temperature, sequence, active scenarios) is preserved as-is; a
+        # genuinely fresh run still requires a prior stop (or no run).
+        existing = self.simulations.get(shipment.shipment_id)
+        if existing is not None:
+            return existing
+
         # Create route from shipment
         route = shipment.route if shipment.route else [shipment.origin, shipment.destination]
         self.routes[shipment.shipment_id] = route
@@ -145,6 +159,7 @@ class SimulationEngine:
         self._primed_ids.discard(shipment.shipment_id)
         
         # Initialize simulation state
+        spec = shipment.holdover_spec
         state = SimulationState(
             shipment_id=shipment.shipment_id,
             current_temp=initial_temp,
@@ -156,7 +171,8 @@ class SimulationEngine:
             start_time=datetime.utcnow(),
             elapsed_time=0.0,
             sequence_number=initial_sequence_number,
-            location=shipment.origin
+            location=shipment.origin,
+            setpoint_temp=(spec.min_temp + spec.max_temp) / 2.0,
         )
         
         self.simulations[shipment.shipment_id] = state
@@ -280,13 +296,15 @@ class SimulationEngine:
                     # Reset effects when scenario ends
                     self._reset_scenario_effects(state, scenario)
         
-        # Update temperature using thermal model
+        # Update temperature using thermal model (thermostat-cycled around
+        # the cargo setpoint so a working compressor holds the safe band)
         new_temp = self.thermal_model.calculate_temperature_step(
             current_temp=state.current_temp,
             ambient_temp=state.ambient_temp,
             compressor_state=state.compressor_state,
             door_state=state.door_state,
-            time_step=self.update_interval
+            time_step=self.update_interval,
+            setpoint_temp=state.setpoint_temp,
         )
         state.current_temp = new_temp
         

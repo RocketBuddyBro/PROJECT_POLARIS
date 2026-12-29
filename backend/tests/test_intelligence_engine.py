@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.core.intelligence.engine import POLARISIntelligenceEngine
+from app.core.intelligence.equipment import EquipmentHealthMonitor
 from app.core.simulation.thermal import ThermalModel
 from app.models.sensor import (
     CompressorStatus,
@@ -213,3 +214,64 @@ def test_equipment_failure_detected_in_assessment(engine):
     equipment = next(f for f in assessment.contributing_factors if f.category == "equipment")
     assert equipment.level == "critical"
     assert equipment.evidence["alert_type"] == "compressor_failed"
+
+
+# ----------------------------------------------------------------------
+# Equipment monitor: thermostat-aware physics expectation
+# ----------------------------------------------------------------------
+def test_healthy_holding_window_not_flagged_with_setpoint():
+    """Healthy thermostat-controlled cargo is not an unreported failure.
+
+    Regression: the engine holds the band around the setpoint while the
+    monitor's expectation ran full-blast cooling. The mismatch read as
+    "cargo deviates above the physics expectation — possible unreported
+    failure" and pushed an overall-high verdict onto a healthy truck.
+    """
+    monitor = EquipmentHealthMonitor(thermal_model=ThermalModel())
+    temps = [4.9, 5.0, 4.9, 5.0, 4.9, 5.0]
+    timestamps = [float(i * 120) for i in range(len(temps))]  # 600 s window
+    alert = monitor.detect_failure(
+        compressor_status=CompressorStatus.WORKING,
+        temperature_history=temps,
+        timestamps=timestamps,
+        ambient_temp=32.0,
+        setpoint_temp=5.0,
+    )
+    assert not alert.has_alert
+
+
+def test_unreported_failure_still_flagged_with_setpoint():
+    """The core invariant survives: working status + warming cargo = alert."""
+    monitor = EquipmentHealthMonitor(thermal_model=ThermalModel())
+    temps = [5.0, 6.0, 7.0, 8.0, 9.0, 10.0]  # secretly warming
+    timestamps = [float(i * 120) for i in range(len(temps))]
+    alert = monitor.detect_failure(
+        compressor_status=CompressorStatus.WORKING,
+        temperature_history=temps,
+        timestamps=timestamps,
+        ambient_temp=32.0,
+        setpoint_temp=5.0,
+    )
+    assert alert.has_alert
+    assert alert.alert_type in (
+        "warming_faster_than_expected",
+        "warming_while_working",
+    )
+
+
+def test_healthy_working_telemetry_equipment_factor_low(engine):
+    """Assessment-level regression: in-band working telemetry stays low."""
+    history = [
+        _reading(4.9, 0, compressor="working", reading_id="h0"),
+        _reading(5.0, 120, compressor="working", reading_id="h1"),
+        _reading(4.9, 240, compressor="working", reading_id="h2"),
+        _reading(5.0, 360, compressor="working", reading_id="h3"),
+        _reading(4.9, 480, compressor="working", reading_id="h4"),
+        _reading(5.0, 600, compressor="working", reading_id="h5"),
+    ]
+    current = _reading(5.0, 720, compressor="working", reading_id="c")
+    assessment = engine.assess(_shipment(), current, history, ambient_temp=32.0)
+    equipment = next(
+        f for f in assessment.contributing_factors if f.category == "equipment"
+    )
+    assert equipment.level == "low"

@@ -132,3 +132,58 @@ def test_checks_always_reported(validator):
     result = validator.validate_reading(current, previous, ambient_temp=32.0)
     names = {c["name"] for c in result.checks}
     assert {"temperature", "humidity", "door_consistency"} <= names
+
+
+# ----------------------------------------------------------------------
+# Short-window rate guard: 2s ticks must not amplify sensor noise
+# ----------------------------------------------------------------------
+def test_short_interval_sensor_noise_does_not_flag_rate_contradiction(validator):
+    """A normal ±0.2 °C wiggle over a 2s tick is noise, not a 6 °C/min rate.
+
+    Regression: the old check divided the wiggle by 0.033 min, compared it
+    against the 2.5 °C/min allowance, and capped healthy readings at
+    trust=75 ("Quarantine reading") while the engine said trust=100.
+    """
+    previous = _reading(4.9, offset_seconds=0, reading_id="prev")
+    current = _reading(5.1, offset_seconds=2, reading_id="curr")
+    result = validator.validate_reading(current, previous, ambient_temp=32.0)
+
+    rate_check = next(c for c in result.checks if c["name"] == "temperature_rate")
+    assert rate_check["passed"] is True
+    assert not any("rate" in c.lower() for c in result.contradictions)
+    assert result.valid
+
+
+def test_tick_jitter_artifact_not_flagged(validator):
+    """The live false positive: fixed 2s physics step vs 0.5s wall clock.
+
+    The engine advances physics by a fixed step per tick while reading
+    timestamps are wall-clock. When ticks arrive early, the observed
+    per-minute rate explodes even though the absolute temperature is
+    perfectly consistent with the model.
+    """
+    previous = _reading(4.77, offset_seconds=0, reading_id="prev")
+    # ~0.033 °C is exactly the 2s full-cooling physics step; the wall
+    # clock only moved 0.5s between the two persisted readings.
+    current = _reading(4.737, offset_seconds=0.5, reading_id="curr")
+    result = validator.validate_reading(current, previous, ambient_temp=32.0)
+
+    assert result.valid
+    assert not any("rate" in c.lower() for c in result.contradictions)
+
+
+def test_rate_check_still_polices_long_windows(validator):
+    """The guard is window-based, not a blanket removal: ≥15s still validates.
+
+    An observed +6 °C in 20s (18 °C/min) against a projected near-stable
+    trend is a genuine rate contradiction and must still be flagged.
+    """
+    previous = _reading(4.0, offset_seconds=0, reading_id="prev")
+    current = _reading(10.0, offset_seconds=20, reading_id="curr")
+    result = validator.validate_reading(current, previous, ambient_temp=32.0)
+
+    rate_check = next(c for c in result.checks if c["name"] == "temperature_rate")
+    assert rate_check["passed"] is False
+    assert any(
+        "Temperature rate contradiction" in c for c in result.contradictions
+    )

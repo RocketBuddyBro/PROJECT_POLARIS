@@ -257,7 +257,11 @@ class POLARISIntelligenceEngine:
         )
 
         # 3. Equipment ---------------------------------------------------
+        # The expectation is thermostat-aware: a working compressor cycles
+        # around the cargo setpoint, so healthy telemetry holding the band
+        # is not mistaken for an unreported failure.
         equipment_window = history[-10:]
+        spec = shipment.holdover_spec
         equipment_alert = self.equipment_monitor.detect_failure(
             compressor_status=reading.compressor_status,
             temperature_history=[r.temperature for r in equipment_window]
@@ -266,6 +270,7 @@ class POLARISIntelligenceEngine:
             + [reading.timestamp.timestamp()],
             ambient_temp=ambient,
             door_open=reading.door_state.value == "open",
+            setpoint_temp=(spec.min_temp + spec.max_temp) / 2.0,
         )
         equipment_level = (
             _EQUIPMENT_SEVERITY_TO_RISK[equipment_alert.severity]
