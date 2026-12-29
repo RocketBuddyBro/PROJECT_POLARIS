@@ -178,7 +178,20 @@ def test_reroute_nearest_depot_splices_engine_polyline(tmp_path, monkeypatch):
         runtime = app.state.runtime
         shipment = _start(runtime, fake=fake)
         state = runtime.engine.get_simulation(SHIPMENT_ID)
-        before = (state.location.lat, state.location.lon)
+        # Simulate live GPS well ahead of route_progress (the condition that
+        # previously made a diversion jump back toward the origin).
+        live_position = runtime.engine._point_along(
+            runtime.engine._polylines[SHIPMENT_ID], 0.45
+        )
+        # Persist what the dashboard most recently displayed, then leave the
+        # engine a tick behind to reproduce the reported Avadi -> Chennai jump.
+        reading = runtime.engine.generate_telemetry(state)
+        reading.location = Location(lat=live_position[0], lon=live_position[1])
+        reading.route_progress = 0.45
+        runtime.store.save_reading(reading.model_dump(mode="json"))
+        state.location = CHENNAI
+        state.route_progress = 0.08
+        before = (live_position[0], live_position[1])
         old_total = runtime.engine._polylines[SHIPMENT_ID]["total_km"]
 
         response = client.post(f"/api/shipments/{SHIPMENT_ID}/reroute")
@@ -225,8 +238,8 @@ def test_reroute_nearest_depot_splices_engine_polyline(tmp_path, monkeypatch):
         # ...and keeps crawling toward the depot on subsequent ticks.
         runtime.engine._update_simulation(state)
         after = state.location
-        assert abs(after.lat - before[0]) < 0.5
-        assert abs(after.lon - before[1]) < 0.5
+        assert abs(after.lat - before[0]) < 0.02
+        assert abs(after.lon - before[1]) < 0.02
         # Progress advanced past the anchor (same wall-clock rate).
         assert state.route_progress >= state.diversion["progress"]
 

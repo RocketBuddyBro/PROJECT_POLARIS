@@ -634,6 +634,21 @@ export function useDashboard() {
       });
       setDiversion(result);
       setRouteOverride(null);
+      if (result?.from_location) {
+        setReadings((current) => {
+          if (!current.length) return current;
+          const latest = current.at(-1);
+          return [
+            ...current.slice(0, -1),
+            {
+              ...latest,
+              reading_id: `${latest.reading_id}-diverted`,
+              location: result.from_location,
+              route_progress: result.route_progress ?? latest.route_progress,
+            },
+          ];
+        });
+      }
       const kilometres = Number(result?.distance_km);
       // The stepper lists depots by straight-line distance from the live
       // GPS (nearby-depots), while this leg is the resolved routing leg;

@@ -506,8 +506,12 @@ class SimulationEngine:
             polyline = self._build_polyline([(point.lat, point.lon) for point in route])
             self._polylines[shipment_id] = polyline
 
-        # Truck position on the active polyline: the splice anchor.
-        truck_lat, truck_lon = self._point_along(polyline, state.route_progress)
+        # GPS is authoritative for the splice anchor; route_progress may be
+        # stale after a previous route edit or delayed telemetry update.
+        if state.location is None:
+            truck_lat, truck_lon = self._point_along(polyline, state.route_progress)
+        else:
+            truck_lat, truck_lon = state.location.lat, state.location.lon
         truck_location = Location(lat=truck_lat, lon=truck_lon)
         target_location = Location(
             lat=target_lat, lon=target_lon, name=target_name
@@ -544,10 +548,25 @@ class SimulationEngine:
         # Splice: travelled prefix (up to the enclosing segment) + the
         # interpolated truck point + the leg, terminating at the target.
         cumulative = polyline["cumulative"]
-        truck_km = min(max(state.route_progress, 0.0), 1.0) * polyline["total_km"]
+        truck_km = 0.0
         segment = 0
-        while segment < len(cumulative) - 2 and cumulative[segment + 1] < truck_km:
-            segment += 1
+        nearest_distance = float("inf")
+        for index, (start, end) in enumerate(zip(polyline["points"], polyline["points"][1:])):
+            lat1, lon1 = start
+            lat2, lon2 = end
+            denominator = (lat2 - lat1) ** 2 + (lon2 - lon1) ** 2
+            fraction = 0.0 if denominator == 0 else max(0.0, min(1.0, ((truck_lat - lat1) * (lat2 - lat1) + (truck_lon - lon1) * (lon2 - lon1)) / denominator))
+            projected_lat = lat1 + fraction * (lat2 - lat1)
+            projected_lon = lon1 + fraction * (lon2 - lon1)
+            distance = haversine_km(
+                truck_location, Location(lat=projected_lat, lon=projected_lon)
+            )
+            if distance < nearest_distance:
+                nearest_distance = distance
+                segment = index
+                truck_km = cumulative[index] + fraction * (
+                    cumulative[index + 1] - cumulative[index]
+                )
         merged = polyline["points"][: segment + 1] + [(truck_lat, truck_lon)]
         for point in leg_points:
             if merged and merged[-1] == point:
@@ -602,6 +621,9 @@ class SimulationEngine:
             "target_coords": {"lat": target_lat, "lon": target_lon},
             "diverted_at": datetime.utcnow().isoformat(),
         }
+        # The tick loop interpolates with route_progress. Remap it to the
+        # splice point now or the next tick will use the old route fraction.
+        state.route_progress = state.diversion["progress"]
         state.location = Location(
             lat=round(truck_lat, 4), lon=round(truck_lon, 4), name=None
         )
@@ -621,6 +643,7 @@ class SimulationEngine:
             ],
             "distance_km": distance_km,
             "duration_min": duration_min,
+            "route_progress": state.route_progress,
             "provenance": provenance,
         }
 

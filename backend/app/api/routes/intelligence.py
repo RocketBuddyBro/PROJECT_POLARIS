@@ -280,8 +280,20 @@ async def reroute_shipment(
 
     target_type = body.target_type if body else "nearest_depot"
 
-    # Anchor for depot selection / route origin: live truck GPS, else origin.
-    anchor = state.location or shipment.origin
+    # Anchor to the newest accepted telemetry position, which is the exact
+    # GPS fix displayed in the dashboard. The engine state can be one tick
+    # behind while its callback is being persisted/broadcast.
+    latest_readings = runtime.list_readings(shipment_id, limit=1)
+    latest_reading = latest_readings[0] if latest_readings else None
+    anchor = (
+        latest_reading.location
+        if latest_reading and latest_reading.location
+        else state.location or shipment.origin
+    )
+    if latest_reading and latest_reading.location:
+        state.location = latest_reading.location
+        if latest_reading.route_progress is not None:
+            state.route_progress = latest_reading.route_progress
 
     depots = load_depots()
     route_index: Optional[int] = None
@@ -432,6 +444,7 @@ async def reroute_shipment(
         "duration_min": result["duration_min"],
         "coordinates": result["coordinates"],
         "from_location": result["from_location"],
+        "route_progress": result["route_progress"],
         "target_coords": {"lat": target_lat, "lon": target_lon},
         "coordinate_status": coordinate_status,
         "provenance": result["provenance"],
