@@ -13,8 +13,8 @@ Built for **KAIROS 2027** — a hardware-agnostic, offline-first operational int
 
 | Suite | Status |
 |---|---|
-| Backend (`pytest` from `backend/`) | **292 passed** |
-| Frontend unit (`vitest` from `frontend/`) | **91 passed** |
+| Backend (`pytest` from `backend/`) | **303 passed** |
+| Frontend unit (`vitest` from `frontend/`) | **98 passed** |
 | Browser E2E (`playwright` from `frontend/`) | **5 passed** |
 | Production build (`vite build`) | **Clean** |
 | External core stack | **100% API-key-free** |
