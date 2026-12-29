@@ -147,10 +147,12 @@ describe("POLARIS dashboard", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Color theme" }), "aurora");
+    await screen.findByTestId("map");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Color theme" }), "ocean");
 
-    expect(document.documentElement).toHaveAttribute("data-theme", "aurora");
-    expect(window.localStorage.getItem("polaris-theme")).toBe("aurora");
+    expect(document.documentElement).toHaveAttribute("data-theme", "ocean");
+    expect(window.localStorage.getItem("polaris-theme")).toBe("ocean");
+    expect(screen.getByTestId("map")).toHaveClass("shipment-map-ocean");
   });
 
   it("loads shipments and displays live telemetry", async () => {
