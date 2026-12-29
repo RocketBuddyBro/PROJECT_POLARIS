@@ -141,3 +141,25 @@ def test_frozen_cargo_thaw_projection():
     assert not result.is_exhausted
     assert result.remaining_seconds is not None
     assert result.remaining_seconds > 0
+
+def test_estimate_from_reading_off_compressor_mapping(estimator):
+    reading = _reading(
+        4.0,
+        compressor_status=CompressorStatus.OFF,
+        door_state=SensorDoorState.CLOSED,
+    )
+
+    result = estimator.estimate_from_reading(
+        reading, ambient_temp=32.0, cargo_type="vaccine"
+    )
+
+    expected = estimator.estimate_remaining_time(
+        current_temp=4.0,
+        ambient_temp=32.0,
+        compressor_state=CompressorState.OFF,
+        door_state=DoorState.CLOSED,
+        cargo_type="vaccine",
+    )
+
+    assert result.remaining_seconds == expected.remaining_seconds
+    assert result.method == expected.method

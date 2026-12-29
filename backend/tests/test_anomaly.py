@@ -131,3 +131,12 @@ def test_empty_history_no_crash(detector):
     result = detector.detect_anomalies(current, [])
     assert result.anomalies == []
     assert not result.is_anomalous
+
+def test_compressor_off_maps_to_off(detector):
+    from app.core.simulation.thermal import CompressorState
+    from app.models.sensor import CompressorStatus
+
+    reading = _reading(4.0)
+    reading = reading.model_copy(update={"compressor_status": CompressorStatus.OFF})
+
+    assert detector._compressor_state(reading) == CompressorState.OFF

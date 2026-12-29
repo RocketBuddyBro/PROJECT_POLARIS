@@ -144,6 +144,7 @@ class HoldoverEstimator:
 
         compressor_state = {
             CompressorStatus.WORKING: CompressorState.WORKING,
+            CompressorStatus.OFF: CompressorState.OFF,
             CompressorStatus.DEGRADED: CompressorState.DEGRADED,
             CompressorStatus.FAILED: CompressorState.FAILED,
         }.get(reading.compressor_status, CompressorState.WORKING)

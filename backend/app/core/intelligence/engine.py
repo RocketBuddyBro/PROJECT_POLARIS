@@ -185,6 +185,7 @@ class POLARISIntelligenceEngine:
             _CompressorStatus.WORKING: _ThermalCompressorState.WORKING,
             _CompressorStatus.DEGRADED: _ThermalCompressorState.DEGRADED,
             _CompressorStatus.FAILED: _ThermalCompressorState.FAILED,
+            _CompressorStatus.OFF: _ThermalCompressorState.OFF,
         }.get(reading.compressor_status, _ThermalCompressorState.WORKING)
         door_state = {
             _SensorDoorState.OPEN: _ThermalDoorState.OPEN,

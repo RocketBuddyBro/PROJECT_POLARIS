@@ -97,6 +97,17 @@ class EquipmentHealthMonitor:
                 evidence={"compressor_status": compressor_status.value},
             )
 
+        # An OFF compressor is not necessarily a failure.
+        # Skip behavioural checks that assume active cooling.
+        if compressor_status == CompressorStatus.OFF:
+            return EquipmentAlert(
+                has_alert=False,
+                alert_type=None,
+                severity=None,
+                reason="Compressor is OFF; active-cooling behavioural checks skipped.",
+                evidence={"compressor_status": compressor_status.value},
+            )
+
         # 2. Behavioural checks need a noise-robust observation window.
         if (
             len(temperature_history) < 2

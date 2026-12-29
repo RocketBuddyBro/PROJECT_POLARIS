@@ -279,6 +279,7 @@ class AnomalyDetector:
 
         return {
             CompressorStatus.WORKING: CompressorState.WORKING,
+            CompressorStatus.OFF: CompressorState.OFF,
             CompressorStatus.DEGRADED: CompressorState.DEGRADED,
             CompressorStatus.FAILED: CompressorState.FAILED,
         }.get(reading.compressor_status, CompressorState.WORKING)

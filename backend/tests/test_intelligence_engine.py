@@ -1,3 +1,4 @@
+
 """Tests for the POLARIS central intelligence engine."""
 
 from datetime import datetime, timedelta, timezone
@@ -275,3 +276,57 @@ def test_healthy_working_telemetry_equipment_factor_low(engine):
         f for f in assessment.contributing_factors if f.category == "equipment"
     )
     assert equipment.level == "low"
+
+
+def test_off_compressor_not_treated_as_working(engine):
+    """OFF telemetry must not be reported as a compressor failure."""
+    history = [_reading(4.0, 0, compressor="off", reading_id="h0")]
+    current = _reading(4.0, 60, compressor="off", reading_id="c")
+
+    assessment = engine.assess(
+        _shipment(),
+        current,
+        history,
+        ambient_temp=32.0,
+    )
+
+    equipment = next(
+        f for f in assessment.contributing_factors
+        if f.category == "equipment"
+    )
+
+    assert equipment.level != "critical"
+    assert equipment.evidence.get("alert_type") != "compressor_failed"
+
+
+def test_off_compressor_passes_off_state_to_spoilage_predictor(
+    engine,
+    monkeypatch,
+):
+    """The intelligence engine must pass OFF to the spoilage predictor."""
+    from app.core.simulation.thermal import CompressorState
+
+    captured = {}
+    original_predict_risk = engine.spoilage_predictor.predict_risk
+
+    def capture_predict_risk(**kwargs):
+        captured.update(kwargs)
+        return original_predict_risk(**kwargs)
+
+    monkeypatch.setattr(
+        engine.spoilage_predictor,
+        "predict_risk",
+        capture_predict_risk,
+    )
+
+    history = [_reading(4.0, 0, compressor="off", reading_id="h0")]
+    current = _reading(4.0, 60, compressor="off", reading_id="c")
+
+    engine.assess(
+        _shipment(),
+        current,
+        history,
+        ambient_temp=32.0,
+    )
+
+    assert captured["compressor_state"] == CompressorState.OFF

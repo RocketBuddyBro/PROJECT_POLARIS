@@ -783,9 +783,12 @@ class SimulationEngine:
             temperature=round(reported_temp, 2),
             humidity=reported_humidity,
             door_state=SensorDoorState.OPEN if state.door_state == DoorState.OPEN else SensorDoorState.CLOSED,
-            compressor_status=CompressorStatus.WORKING if state.compressor_state == CompressorState.WORKING else (
-                CompressorStatus.DEGRADED if state.compressor_state == CompressorState.DEGRADED else CompressorStatus.FAILED
-            ),
+            compressor_status={
+                CompressorState.WORKING: CompressorStatus.WORKING,
+                CompressorState.DEGRADED: CompressorStatus.DEGRADED,
+                CompressorState.FAILED: CompressorStatus.FAILED,
+                CompressorState.OFF: CompressorStatus.OFF,
+            }[state.compressor_state],
             location=state.location or Location(lat=0, lon=0),
             sequence_number=state.sequence_number,
             trust_score=20 if tampered or state.tamper_active else 100,
