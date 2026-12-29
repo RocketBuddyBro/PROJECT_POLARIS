@@ -498,7 +498,15 @@ class SimulationEngine:
         # Active polyline (rebuild from waypoints if it went missing).
         polyline = self._polylines.get(shipment_id)
         route = self.routes.get(shipment_id) or []
-        original_destination = route[-1] if route else None
+        prior_original = (
+            (state.diversion or {}).get("original_destination")
+            if isinstance(state.diversion, dict)
+            else None
+        )
+        if prior_original:
+            original_destination = Location(**prior_original)
+        else:
+            original_destination = route[-1] if route else None
         if (
             not polyline
             or len(polyline["points"]) < 2

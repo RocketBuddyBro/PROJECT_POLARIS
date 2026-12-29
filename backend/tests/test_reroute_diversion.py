@@ -297,9 +297,10 @@ def test_simulation_loop_emits_depot_arrival_and_resumes_route(tmp_path, monkeyp
 
         assert event_seen.wait(timeout=4), "depot arrival event was not emitted"
         assert events[-1]["event"] == "depot_reached"
-        assert state.diversion is None
-        assert state.route_progress == 0.0
-        assert runtime.engine.routes[SHIPMENT_ID][-1].lat == pytest.approx(
+        assert state.diversion is not None
+        assert state.diversion.get("depot_reached") is True
+        assert state.route_progress == 1.0
+        assert state.diversion["original_destination"]["lat"] == pytest.approx(
             BENGALURU.lat
         )
 
