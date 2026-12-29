@@ -87,10 +87,11 @@ export function TrustFirewall({ reading, readings, risk }) {
       <div className="trust-components">
         {dimensions.map(([key, label, maximum]) => {
           const value = assessment.scores[key];
-          const ratio = value === null ? 0 : Math.max(0, Math.min(1, value / maximum));
+          const hasValue = typeof value === "number" && Number.isFinite(value);
+          const ratio = hasValue ? Math.max(0, Math.min(1, value / maximum)) : 0;
           return (
             <div className="trust-component" key={key}>
-              <div><span>{label}</span><strong>{value === null ? "--" : `${value} / ${maximum}`}</strong></div>
+              <div><span>{label}</span><strong>{hasValue ? `${value} / ${maximum}` : "--"}</strong></div>
               <div className="trust-track"><i style={{ width: `${ratio * 100}%` }} /></div>
             </div>
           );

@@ -14,8 +14,8 @@ function RollingChart({ title, readings, field, color, unit, safeRange, safeFiel
   const minimum = allValues.length ? Math.min(...allValues) : 0;
   const maximum = allValues.length ? Math.max(...allValues) : 100;
   const spread = Math.max(maximum - minimum, 1);
-  const yMin = minimum - spread * 0.14;
-  const yMax = maximum + spread * 0.14;
+  const yMin = allValues.length ? minimum - spread * 0.14 : 0;
+  const yMax = allValues.length ? maximum + spread * 0.14 : 100;
   const plotWidth = width - padding.left - padding.right;
   const plotHeight = height - padding.top - padding.bottom;
   const x = (index) => padding.left + (values.length < 2 ? plotWidth / 2 : (index / (values.length - 1)) * plotWidth);

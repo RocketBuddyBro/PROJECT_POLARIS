@@ -320,6 +320,53 @@ describe("POLARIS dashboard", () => {
     expect(screen.queryByRole("dialog", { name: "Destination reached" })).not.toBeInTheDocument();
   });
 
+  it("returns the controls to Start when the engine auto-stops at the destination", async () => {
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    const socket = MockWebSocket.instances.find((instance) =>
+      instance.url.includes("/ws/shipments/"),
+    );
+    socket.onmessage({
+      data: JSON.stringify({
+        type: "sensor_update",
+        data: {
+          shipment_id: shipment.shipment_id,
+          timestamp: new Date().toISOString(),
+          temperature: 4.6,
+          humidity: 64,
+          trust_score: 100,
+          sequence_number: 8,
+          route_progress: 0.5,
+          location: { lat: 13.02, lon: 77.9 },
+        },
+      }),
+    });
+
+    // Live telemetry gates the bar to Stop (audit #7).
+    expect(await screen.findByRole("button", { name: "Stop simulation" })).toBeInTheDocument();
+
+    // The engine retires the simulation itself on arrival and announces it
+    // on the shipment's own channel, right after the final reading.
+    socket.onmessage({
+      data: JSON.stringify({
+        type: "simulation_stopped",
+        data: {
+          event: "simulation_stopped",
+          shipment_id: shipment.shipment_id,
+          reason: "arrival",
+          timestamp: new Date().toISOString(),
+        },
+      }),
+    });
+
+    expect(await screen.findByText("Journey complete — simulation stopped at destination")).toBeInTheDocument();
+    // The unified gate flips back: Start enabled, Stop disabled (the bar
+    // keeps every button mounted and switches them via `disabled`).
+    expect(await screen.findByRole("button", { name: "Start simulation" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Stop simulation" })).toBeDisabled();
+  });
+
   it("does not announce an arrival from old saved telemetry alone", async () => {
     globalThis.fetch = createFetchMock({
       "/history": {

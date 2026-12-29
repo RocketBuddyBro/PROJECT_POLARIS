@@ -104,6 +104,9 @@ class SimulationEngine:
         
         # Callbacks for telemetry updates
         self._telemetry_callbacks: List[Callable] = []
+
+        # Callbacks for simulation lifecycle events (e.g. arrival auto-stop)
+        self._simulation_event_callbacks: List[Callable] = []
         
         # Route waypoints per shipment (fallback polyline source)
         self.routes: Dict[str, List[Location]] = {}
@@ -120,6 +123,10 @@ class SimulationEngine:
     def add_telemetry_callback(self, callback: Callable):
         """Register a callback for telemetry updates."""
         self._telemetry_callbacks.append(callback)
+
+    def add_simulation_event_callback(self, callback: Callable):
+        """Register a callback for simulation lifecycle events."""
+        self._simulation_event_callbacks.append(callback)
     
     def start_simulation(
         self,
@@ -712,7 +719,32 @@ class SimulationEngine:
                     except Exception as e:
                         # Log error but continue
                         print(f"Error in telemetry callback: {e}")
-            
+
+                # Auto-stop at arrival (audit #18): a simulation that has
+                # reached the destination must not keep emitting 100%
+                # telemetry forever — a zombie loop like that keeps writing
+                # "arrived" readings into the store, keeps Stop as the only
+                # escape in the UI, and makes every later page load render a
+                # completed journey. The final reading was just dispatched;
+                # retire the simulation and announce it so connected clients
+                # can fall back to Start.
+                if state.route_progress >= 1.0:
+                    self.stop_simulation(shipment_id)
+                    event = {
+                        "event": "simulation_stopped",
+                        "shipment_id": shipment_id,
+                        "reason": "arrival",
+                        "timestamp": datetime.utcnow().isoformat(),
+                    }
+                    for callback in self._simulation_event_callbacks:
+                        try:
+                            if asyncio.iscoroutinefunction(callback):
+                                await callback(event)
+                            else:
+                                callback(event)
+                        except Exception as exc:
+                            print(f"Error in simulation event callback: {exc}")
+
             await asyncio.sleep(self.update_interval)
     
     def stop(self):

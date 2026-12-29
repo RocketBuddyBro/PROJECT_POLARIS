@@ -253,6 +253,23 @@ class RuntimeState:
         state = self.engine.simulations.get(shipment_id)
         return getattr(state, "ambient_temp", _DEFAULT_AMBIENT_TEMP)
 
+    async def handle_simulation_stopped(self, event: dict) -> None:
+        """Announce an engine-originated stop (arrival auto-stop).
+
+        Rides the shipment's own WebSocket channel right after its final
+        reading: one socket guarantees clients process the arrival
+        telemetry before the stop frame, so the dashboard can fall back
+        to Start without racing a second connection.
+        """
+        shipment_id = event.get("shipment_id")
+        if not shipment_id:
+            return
+        await manager.broadcast_shipment_event(shipment_id, {
+            "type": "simulation_stopped",
+            "data": event,
+            "timestamp": event.get("timestamp"),
+        })
+
     async def handle_telemetry(self, reading: SensorReading) -> None:
         # 0. Offline-queue reconciliation: if connectivity just recovered
         #    and readings were buffered during signal loss, flush them

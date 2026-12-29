@@ -75,6 +75,22 @@ class ConnectionManager:
         for connection in disconnected:
             self.disconnect_shipment(connection, shipment_id)
     
+    async def broadcast_shipment_event(self, shipment_id: str, message: dict):
+        """Send a lifecycle frame (e.g. simulation_stopped) to one shipment's clients."""
+        connections = self.shipment_connections.get(shipment_id)
+        if not connections:
+            return
+
+        disconnected = set()
+        for connection in list(connections):
+            try:
+                await connection.send_json(message)
+            except Exception:
+                disconnected.add(connection)
+
+        for connection in disconnected:
+            self.disconnect_shipment(connection, shipment_id)
+
     async def broadcast_alert(self, alert_data: dict):
         """Broadcast alert to all connections."""
         message = {

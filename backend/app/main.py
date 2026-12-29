@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI):
     runtime.initialize()
     runtime.seed_demo_data()
     simulation_engine.add_telemetry_callback(runtime.handle_telemetry)
+    simulation_engine.add_simulation_event_callback(runtime.handle_simulation_stopped)
     app.state.runtime = runtime
 
     # External feed clients (created lazily per request path; never block
