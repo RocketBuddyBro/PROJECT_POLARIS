@@ -1,258 +1,240 @@
 # POLARIS
 
-**Space-Connected & Cyber-Resilient Cold-Chain Intelligence**
+**Space-Connected & Cyber-Resilient Cold-Chain Trust Platform**
 
-*Predict, prevent, and verify cold-chain integrity—from farm and pharma depot to last-mile delivery.*
+> **POLARIS catches falsified cold-chain telemetry that passes every checksum.**  
+> *Cryptographic integrity proves who sent a reading. Physics and cross-sensor fusion prove whether it is true.*
+
+Built for **KAIROS 2027** — a hardware-agnostic, offline-first operational intelligence and data-trust platform, demonstrated on pharmaceutical and fresh-produce cold chains.
+
+---
+
+## Verification Snapshot
+
+| Suite | Status |
+|---|---|
+| Backend (`pytest` from `backend/`) | **292 passed** |
+| Frontend unit (`vitest` from `frontend/`) | **91 passed** |
+| Browser E2E (`playwright` from `frontend/`) | **5 passed** |
+| Production build (`vite build`) | **Clean** |
+| External core stack | **100% API-key-free** |
 
 ---
 
 ## The Problem
 
-Perishable shipments—vaccines, biologics, dairy, and fresh produce—face silent losses from:
+Perishable shipments — vaccines, biologics, dairy, and fresh produce — suffer silent losses from heatwaves, route delays, compressor failures, cellular dead zones, and **falsified sensor records**.
 
-- **Heatwaves and extreme weather** degrading refrigeration capacity
-- **Highway traffic delays** extending transit beyond safe holdover windows
-- **Power outages** at depots and transit hubs
-- **Network dead zones** breaking telemetry continuity
-- **Unverified sensor logs** hiding tampering, spoofing, or equipment failures
-
-Existing cold-chain systems monitor storage conditions but lack integrated environmental intelligence, predictive risk analysis, cryptographic verification, and offline resilience. The result: billions in annual spoilage, preventable vaccine waste, and compromised patient safety.
+Most cold-chain tools only alert *after* temperature crosses a static threshold (`temp > 8°C`). Even worse, cryptographic signing alone cannot stop a compromised sensor or insider from signing a **plausible lie** (e.g., reporting `+4°C` while the refrigeration unit is failing).
 
 ---
 
-## The Solution
+## What POLARIS Actually Does
 
-POLARIS is a software-first operational intelligence and trust platform that combines:
+- **Trust Firewall & Fraud Detection (`backend/app/core/security/`)**
+  - Signs telemetry with **HMAC-SHA256** over canonical sorted JSON (`hmac.compare_digest` verification).
+  - Runs **replay detection** (per-shipment sequence numbers, timestamp ordering, packet-loss gap alerts).
+  - Cross-checks readings with a **physics & cross-sensor validator** (`temperature`, `temperature_rate`, `frozen_reading`, `humidity`, `door_consistency`, `compressor_thermal_consistency`, and `gps_movement` scaled by demo speed).
+  - Scores every reading on an explainable **0–100 scale** across 4 dimensions: **Authenticity (30)** · **Integrity (40)** · **Plausibility (20)** · **Freshness (10)**.
+  - **Core invariant:** a valid HMAC signature can **never** rescue a physically contradictory reading.
 
-### Live Environmental & Route Intelligence
-- Real-time weather ingestion via **Open-Meteo** and **NASA POWER** satellite solar radiation data
-- Space-weather and GPS disruption alerts from **NOAA SWPC**
-- Highway traffic and routing via **TomTom Traffic API** and **OSRM**
-- Active monitoring across transit corridors and cold storage zones
+- **Cold-Chain Intelligence & Thermal Physics (`backend/app/core/intelligence/`, `simulation/`)**
+  - Exact exponential lumped thermal model with **thermostat setpoint control**, ambient/solar heat load, and cargo-specific profiles (`vaccine`, `biologics`, `dairy`, `produce`, `frozen`).
+  - Projects two-sided **holdover remaining** (heat and freeze excursions), spoilage risk, anomalies, and equipment health.
+  - Correlates cold-chain, trust, equipment, environmental, and route risks into an explainable verdict with cited evidence IDs.
 
-### Physics-Based Spoilage & Holdover Engine
-- Models temperature drift, heat-excursion, and accidental freeze-excursion risk per cargo type
-- Implements official **WHO Immunization Handbook** holdover specifications (`+2°C to +8°C`, `-15°C to -25°C`)
-- Integrates **USDA Handbook 66** produce storage tables for agricultural shipments
-- Predicts spoilage probability before violations occur
+- **Space-Connected Environmental & Route Intelligence (`backend/app/core/external/`)**
+  - **Open-Meteo** — route weather, temperature, precipitation, wind, solar radiation *(600 s TTL cache)*.
+  - **NASA POWER** — satellite-derived solar irradiance and meteorological data *(3600 s TTL cache)*.
+  - **NOAA SWPC** — space-weather alerts and GNSS disruption risk *(3600 s TTL cache)*.
+  - **OSRM** — real road routing with smart **via-waypoint alternative highways** (deduplicated) and straight-line haversine fallback *(300 s TTL cache)*.
+  - Every external feed degrades gracefully offline and tags provenance (`live` · `cached` · `stale` · `fallback`).
 
-### Cold-Chain Trust & Tamper Firewall
-- Cryptographically signs all telemetry and control commands using **HMAC-SHA256**
-- Cross-checks incoming readings against thermal-physics bounds to detect spoofed sensors
-- Identifies unauthorized chiller shutdowns and data manipulation attempts
-- Persists an **append-only, SHA-256 hash-chained audit trail** for forensic integrity
+- **Live Emergency Divert & Re-route (`backend/app/core/logistics/`, `simulation/engine.py`)**
+  - **Emergency Divert** (`◀ / ▶` stepper): dynamically ranks corridor cold depots by haversine distance from live truck GPS, diverts onto real road geometry, holds at the depot checkpoint (`depot_reached`), and resumes cleanly to the **true original destination**.
+  - **Re-route** (`◀ / ▶` stepper): previews and applies alternate OSRM highways to the original destination — splicing a real road connector leg mid-route so the truck never backtracks or teleports overland.
 
-### Offline-First Edge Sync
-- Continues running local spoilage and tamper checks during cellular dead zones or grid outages
-- Queues signed events locally with cryptographic provenance
-- Reconciles cleanly upon reconnect—no data loss, no trust violations
+- **Offline-First Resilience, Audit Chain & RBAC**
+  - Buffers readings in SQLite (`offline_queue`) during `signal_loss`, flushes in sequence order on reconnect, deduplicates via replay protection, and preserves the **append-only SHA-256 hash-chained audit trail**.
+  - Optional **HS256 JWT-compatible Auth & RBAC** (`AUTH_ENABLED=false` by default for frictionless demos; `viewer < operator < admin`).
+  - Optional outbound **Discord / Telegram webhook** alerts on `tamper_detected` and `equipment_failure` with cooldown.
 
-### Interactive 2D Control Dashboard
-- Real-time monitoring of active shipments and multi-zone cold storage
-- Live simulation triggers: outage, weather stress, tamper injection
-- Automated rerouting recommendations to nearest verified cold depot
-- Role-based access control and audit log viewer
-
----
-
-## Demo Scenario: Chennai Vaccine Transport
-
-Watch POLARIS in action as a refrigerated truck carries vaccines from Chennai to Mumbai:
-
-1. **Normal Transit** — Live telemetry streams temperature (`+4°C`), humidity (`65%`), and GPS position. AI model confirms holdover window intact.
-
-2. **Weather Disruption** — Open-Meteo detects severe storm along route. System predicts 3-hour delay, calculates spoilage risk, recommends reroute via NH-48.
-
-3. **Refrigeration Failure** — Compressor fails at t=30min. Temperature begins rising. Physics engine projects safe holdover exhausted in 45 minutes. System alerts operator and suggests nearest cold depot.
-
-4. **Sensor Tampering** — Attacker attempts to spoof temperature readings (`+4°C` while physics model predicts `+12°C`). Trust firewall flags contradiction, blocks command, logs tamper event.
-
-5. **Offline Recovery** — Truck enters dead zone. Edge mode activates, continues local checks. Upon reconnect, all signed events sync without loss.
-
-**Outcome:** Operator receives predictive alerts with supporting evidence, recommended actions, and a verified audit trail—not just post-hoc notifications.
+- **Multi-Theme Control Room Dashboard (`frontend/`)**
+  - React 18 + Vite 8 + Leaflet 2D map with automatic **in-map hazard markers & popups** (driven purely by internal alerts, not fake buttons).
+  - Custom rolling SVG temperature (with safe-band shading) & humidity charts, distance-based `JourneyProgress`, `TrustFirewall` 4-bar breakdown, `RiskPanel`, `EnvironmentalStrip`, live alerts with acknowledge, two-step `Reset demo`, `Audit Integrity` modal, and delivery/depot confirmation popups.
+  - 4 built-in themes: **Light** · **Dark** · **Hacker terminal** · **Aurora**.
 
 ---
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    POLARIS Platform                          │
-├─────────────────────────────────────────────────────────────┤
-│                                                              │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐  │
-│  │  Simulation  │───▶│  AI/ML       │───▶│  Trust &     │  │
-│  │  Engine      │    │  Prediction  │    │  Audit       │  │
-│  │              │    │  Engine      │    │  Layer       │  │
-│  └──────────────┘    └──────────────┘    └──────────────┘  │
-│         │                   │                   │           │
-│         │                   │                   │           │
-│         ▼                   ▼                   ▼           │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐  │
-│  │  Weather &   │    │  Spoilage    │    │  Hash-Chained│  │
-│  │  Traffic     │    │  Risk Model  │    │  Audit Log   │  │
-│  │  APIs        │    │              │    │              │  │
-│  └──────────────┘    └──────────────┘    └──────────────┘  │
-│         │                   │                   │           │
-│         └───────────────────┴───────────────────┘           │
-│                             │                               │
-│                             ▼                               │
-│                    ┌──────────────┐                        │
-│                    │  WebSocket   │                        │
-│                    │  Streaming   │                        │
-│                    └──────────────┘                        │
-│                             │                               │
-│                             ▼                               │
-│                    ┌──────────────┐                        │
-│                    │  React       │                        │
-│                    │  Dashboard   │                        │
-│                    │  (Leaflet)   │                        │
-│                    └──────────────┘                        │
-│                                                              │
-└─────────────────────────────────────────────────────────────┘
-```
+```mermaid
+flowchart LR
+    subgraph EXT["External Feeds (API-Key-Free, TTL Cached)"]
+        OM["Open-Meteo\n(Weather)"]
+        NP["NASA POWER\n(Solar Load)"]
+        SW["NOAA SWPC\n(Space Weather)"]
+        OSRM["OSRM\n(Road Routing + Alternatives)"]
+    end
 
-**Data Flow:**
-1. Simulation engine generates realistic sensor data (physics-based, not random)
-2. Weather/traffic APIs inject real environmental context
-3. AI model predicts spoilage risk and detects anomalies
-4. Trust layer verifies cryptographic integrity and physics consistency
-5. WebSocket streams updates to React dashboard in real-time
+    subgraph SIM["Simulation & Logistics"]
+        ENG["Simulation Engine\n(Polyline + Auto-Stop)"]
+        THM["Thermal Model\n(Thermostat + Solar)"]
+        DEP["Cold Depot Loader\n(Dynamic Nearest)"]
+        ENG --> THM
+        ENG --> DEP
+    end
+
+    subgraph SEC["Trust Firewall & Intelligence"]
+        RPL["Replay Detector"]
+        HMAC["HMAC-SHA256 Signer"]
+        PHY["Physics & Cross-Sensor\nValidator"]
+        TRS["4D Trust Scorer\n(0–100)"]
+        INT["POLARIS Intelligence\nEngine"]
+        RPL --> HMAC --> PHY --> TRS --> INT
+    end
+
+    subgraph PERSIST["Persistence, Audit & Alerts"]
+        DB[("SQLite Store\n+ Offline Queue")]
+        AUD["SHA-256 Hash-Chained\nAudit Log"]
+        WH["Discord / Telegram\nWebhook (Optional)"]
+    end
+
+    subgraph API["FastAPI + WebSockets"]
+        REST["REST API\n(Auth/RBAC Optional)"]
+        WS["WS Streaming\n(Telemetry & Alerts)"]
+    end
+
+    UI["React + Vite + Leaflet\nControl Room Dashboard\n(4 Themes)"]
+
+    EXT --> ENG
+    EXT --> INT
+    ENG --> RPL
+    INT --> DB
+    INT --> AUD
+    INT --> WH
+    DB --> REST
+    AUD --> REST
+    INT --> WS
+    REST --> UI
+    WS --> UI
+```
 
 ---
 
-## Why POLARIS?
+## Seeded Demo Corridors
 
-| Existing Approach | POLARIS Advantage |
-|-------------------|-------------------|
-| Threshold alerts (`temp > 8°C`) | Predictive spoilage modeling with holdover windows |
-| Single-source monitoring | Multi-source intelligence (weather + satellite + traffic + physics) |
-| Post-hoc notifications | Predictive alerts with recommended actions |
-| Unverified sensor data | Cryptographic signing + physics cross-validation |
-| Cloud-dependent | Offline-first edge sync for dead zones |
-| Static reporting | Interactive simulation and stress testing |
+| Shipment ID | Cargo | Corridor | Safe Band |
+|---|---|---|---|
+| `VAC-CHN-BLR-001` | Vaccine | **Chennai → Bengaluru** | `+2°C` to `+8°C` (default) |
+| `PRD-MUM-DEL-002` | Fresh Produce | **Mumbai → Delhi** (via Indore) | `+4°C` to `+12°C` |
 
-**Differentiator:** POLARIS doesn't just monitor the cold chain—it makes the entire cold chain intelligent, predictive, and trustworthy.
+### 2-Minute Demo Flow
+1. **Tamper Catch (Lead Beat)** — Start `VAC-CHN-BLR-001`, trigger **Sensor tamper**: reading stays cryptographically signed (`HMAC VALID`) yet fails physics cross-validation → Trust collapses → `tamper_detected` alert & map hazard marker.
+2. **Equipment Failure → Emergency Divert** — Trigger **Cooler failure**: risk escalates immediately to `CRITICAL` → click **Divert** in the Emergency Divert stepper → truck visibly diverts along real OSRM roads to the nearest cold depot → `route_diverted` appended to audit chain.
+3. **Google-Maps-Style Re-route** — Cycle `◀ / ▶` on the **Re-route** stepper to preview alternate highways and click **Apply route** to join cleanly via a real road connector leg.
+4. **Offline Queue & Reconnect** — Trigger **Signal loss**: topbar badge switches to `SIGNAL LOSS · N queued`; readings buffer in SQLite and flush in sequence order on recovery.
+5. **Audit Verification & Clean Reset** — Click **Verify audit chain** → `VALID` (SHA-256 hash linkage checked). Click **Reset demo** (two-step confirm) to return cleanly to the seeded baseline.
+
+---
+
+## Quickstart (Zero API Keys Required)
+
+### Option A — One-Command Windows Launcher (Recommended)
+```powershell
+git clone https://github.com/RocketBuddyBro/PROJECT_POLARIS.git
+cd PROJECT_POLARIS
+.\run.cmd
+```
+- `run.cmd` runs `run.ps1` with `-ExecutionPolicy Bypass` from any directory.
+- Automatically picks a compatible Python (`3.12 → 3.13 → 3.11 → 3.14 → 3.15`), rebuilds `backend/venv` if needed, installs dependencies, starts FastAPI (`:8001`, `DEMO_MODE=true`) and Vite (`:4173`), and opens the dashboard.
+- After `git pull`, use `.\run.cmd -Force` to restart running servers with the latest code.
+
+### Option B — Manual Setup
+**Prerequisites:** Python 3.11+ (3.12 recommended), Node.js 20.19+ or 22.12+, Git.
+
+```bash
+# Backend
+cd backend
+python -m venv venv
+# Windows: venv\Scripts\activate   |   macOS/Linux: source venv/bin/activate
+pip install -r requirements.txt
+DEMO_MODE=true uvicorn app.main:app --host 127.0.0.1 --port 8001
+
+# Frontend (new terminal)
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open `http://127.0.0.1:4173` (dashboard) or `http://127.0.0.1:8001/docs` (Swagger API docs).
+
+### Optional Environment Variables
+Core feeds work with **no `.env` file and no API keys**. For optional features (Discord/Telegram webhooks, `AUTH_ENABLED=true`, `VITE_CARTO_API_KEY`, or custom HMAC secrets), copy:
+- `backend/.env.example` → `backend/.env`
+- `frontend/.env.example` → `frontend/.env`
+
+All `.env` / `.env.*` files are gitignored (only `.env.example` templates are committed).
+
+---
+
+## Running Tests
+
+```bash
+# Backend (run from backend/ so pyproject.toml asyncio settings apply)
+cd backend
+pytest -q
+
+# Frontend unit, build, and Playwright E2E
+cd frontend
+npm test
+npm run build
+npx playwright test
+```
 
 ---
 
 ## Tech Stack
 
-### Backend
-- **Python 3.11+** — Core simulation, AI/ML, trust logic
-- **FastAPI** — REST API + WebSocket streaming
-- **asyncio** — Continuous simulation loops
-- **SQLite / DynamoDB** — Persistent storage (SQLite for dev, DynamoDB for scale)
-
-### Frontend
-- **React 18+** — Interactive dashboard
-- **Leaflet + react-leaflet** — 2D route and zone visualization
-- **Recharts** — Real-time temperature/humidity charts
-- **Tailwind CSS** — Styling
-
-### Simulation Engine
-- **Custom physics model** — Newton's cooling, thermal dynamics, heat excursion
-- **Scenario controller** — YAML/JSON declarative disruption injection
-- **WebSocket handler** — Real-time streaming to frontend
-
-### Data Sources
-- **Open-Meteo API** — Route weather, precipitation, temperature
-- **NASA POWER** — Satellite-derived solar radiation, wind, humidity
-- **NOAA SWPC** — Space weather alerts, GPS disruption risk
-- **TomTom Traffic API / OSRM** — Highway traffic, routing, delays
-- **WHO Immunization Handbook** — Vaccine holdover specifications
-- **USDA Handbook 66** — Produce storage standards
-- **Tamil Nadu Cold-Storage Directory** — Depot locations
-
-### Security & Persistence
-- **HMAC-SHA256** — Telemetry and command signing
-- **SHA-256 hash chain** — Append-only audit trail
-- **JWT + RBAC** — Authentication and role-based access control
-- **Offline sync queue** — Local event buffering with cryptographic provenance
+- **Backend:** Python 3.11+, FastAPI, Pydantic v2, `httpx`, `asyncio`, SQLite, WebSockets
+- **Frontend:** React 18, Vite 8, Leaflet + `react-leaflet`, custom rolling SVG charts, custom 4-theme CSS
+- **Testing:** `pytest` / `pytest-asyncio`, Vitest, Testing Library, Playwright (Chromium)
+- **External Data & APIs:** Open-Meteo, NASA POWER, NOAA SWPC, OSRM, OpenStreetMap
+- **Security:** HMAC-SHA256 telemetry signing, replay detection, SHA-256 hash-chained audit trail, optional HS256 JWT + RBAC (`AUTH_ENABLED=true`)
+- **Deployment:** Docker / Docker Compose / Nginx (`deployment/`), GitHub Actions CI (`.github/workflows/backend.yml`)
 
 ---
 
-## Getting Started
+## Data & Literature Citations
 
-### Prerequisites
-- Python 3.11+
-- Node.js 18+
-- Git
-
-### Setup
-
-```bash
-# Clone repository
-git clone https://github.com/your-org/PROJECT_POLARIS.git
-cd PROJECT_POLARIS
-
-# Backend setup
-cd backend
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
-
-# Frontend setup
-cd ../frontend
-npm install
-npm run dev
-```
-
-### Environment Variables
-Create `.env` in `backend/`:
-```
-OPEN_METEO_API_KEY=your_key
-NASA_POWER_API_KEY=your_key
-TOMTOM_API_KEY=your_key
-JWT_SECRET=your_secret
-```
+- **WHO Immunization in Practice** — refrigerated vaccine storage guidance (`+2°C` to `+8°C`).
+- **FSSAI Food Hygiene & Storage Requirements** — dairy (`≤4°C`) and frozen (`≤-18°C`) guidelines.
+- **USDA Agricultural Handbook 66** — commercial fresh-produce storage reference.
+- **Cold Chain Strawberry Sensor Dataset** — real published multi-position temperature excerpt ([HuggingFace](https://huggingface.co/datasets/NifferLi/cold-chain-strawberry-sensors) / [arXiv:2103.12895](https://arxiv.org/abs/2103.12895)) stored in `data/reefer_telemetry_sample.csv`.
+- **Note on corridor depots:** `data/cold_depots.json` lists named facilities whose exact coordinates are marked `unverified`; built-in corridor coordinates used for live Plan B diversion are explicitly tagged `coordinate_status: "approximate"`.
 
 ---
 
 ## Repository Guide
 
-See [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md) and
-[docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for the repository layout,
-module ownership, validation commands, and change guidelines.
-
-Generated folders (`venv/`, `node_modules/`, `.pytest_cache/`,
-`__pycache__/`, and `dist/`) are intentionally excluded from the guide.
+See [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md), [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md), [docs/API_CONTRACTS.md](docs/API_CONTRACTS.md), and [docs/demo_script.md](docs/demo_script.md).
 
 ---
 
-## Team
+## Contributors
 
-| Name | Role | Responsibilities |
-|------|------|------------------|
-| *[Team Member 1]* | Core Monitoring | Sensor data pipeline, ingestion, live dashboard |
-| *[Team Member 2]* | AI/ML Engine | Spoilage prediction, anomaly detection, trust intelligence |
-| *[Team Member 3]* | Security & Trust | Cryptographic signing, tamper detection, audit trail |
-| *[Team Member 4]* | Simulation & Scenarios | Physics engine, disruption injection, demo orchestration |
-| *[Team Member 5]* | Integration & Demo | Map visualization, alert system, presentation prep |
+- **Chris** (`RocketBuddyBro`) — architecture, Phase 3 intelligence/external/security pipeline, Phase 4 offline queue/auth/rerouting/demo ops, cross-sensor validation, webhooks, launcher scripts, QA & integration
+- **Mugilan Srinivasan** — modular React control-room dashboard, 4-theme UI redesign, Vitest & Playwright tests, depot-checkpoint resume & journey progress bar
+- **VarunPrasath181** — real environmental & cold-chain datasets (`data/nasa_power_route.json`, `weather_fallback.json`, `space_weather_fallback.json`, `cargo_profiles.json`, `cold_depots.json`, `reefer_specs.json`, `reefer_telemetry_sample.csv`)
+- **Harish** (`EMINENCE`) — thermal physics solver, physics rate/frozen-reading checks, `CompressorStatus.OFF` pipeline fixes, CI SHA-256 & Node 24 fixes
+- **Fir3TK** — Phase 2 integration, SQLite persistence, initial dashboard, lockfile & reproducibility
 
 ---
 
 ## Built For
 
-Originally built for **KAIROS 2027** and architected as a modular, hardware-agnostic foundation for real-world pharma and agricultural cold-chain operations.
-
-**Target Impact:**
-- Reduce vaccine spoilage in emerging markets by 40%
-- Enable predictive rerouting for 10,000+ daily shipments
-- Provide regulatory-compliant audit trails for GDP/GMP validation
-
----
+**KAIROS 2027** — architected as a modular, hardware-agnostic foundation for real-world pharmaceutical and agricultural cold-chain trust.
 
 ## License
 
-[Specify license — e.g., MIT, Apache 2.0, or proprietary]
-
----
-
-## Acknowledgments
-
-- WHO Immunization in Practice Handbook
-- USDA Agricultural Handbook 66
-- Open-Meteo, NASA POWER, NOAA SWPC for open data APIs
-- KAIROS 2027 for the challenge prompt
+License TBD (to be finalized by the team).
