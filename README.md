@@ -13,8 +13,8 @@ Built for **KAIROS 2027** — a hardware-agnostic, offline-first operational int
 
 | Suite | Status |
 |---|---|
-| Backend (`pytest` from `backend/`) | **292 passed** |
-| Frontend unit (`vitest` from `frontend/`) | **91 passed** |
+| Backend (`pytest` from `backend/`) | **303 passed** |
+| Frontend unit (`vitest` from `frontend/`) | **98 passed** |
 | Browser E2E (`playwright` from `frontend/`) | **5 passed** |
 | Production build (`vite build`) | **Clean** |
 | External core stack | **100% API-key-free** |
@@ -62,7 +62,7 @@ Most cold-chain tools only alert *after* temperature crosses a static threshold 
 - **Multi-Theme Control Room Dashboard (`frontend/`)**
   - React 18 + Vite 8 + Leaflet 2D map with automatic **in-map hazard markers & popups** (driven purely by internal alerts, not fake buttons).
   - Custom rolling SVG temperature (with safe-band shading) & humidity charts, distance-based `JourneyProgress`, `TrustFirewall` 4-bar breakdown, `RiskPanel`, `EnvironmentalStrip`, live alerts with acknowledge, two-step `Reset demo`, `Audit Integrity` modal, and delivery/depot confirmation popups.
-  - 4 built-in themes: **Light** · **Dark** · **Hacker terminal** · **Aurora**.
+  - 6 built-in themes: **Light** · **Dark** · **Hacker terminal** · **Aurora** · **Ocean blue** · **Sunset**.
 
 ---
 
@@ -105,7 +105,7 @@ flowchart LR
         WS["WS Streaming\n(Telemetry & Alerts)"]
     end
 
-    UI["React + Vite + Leaflet\nControl Room Dashboard\n(4 Themes)"]
+    UI["React + Vite + Leaflet\nControl Room Dashboard\n(6 Themes)"]
 
     EXT --> ENG
     EXT --> INT
@@ -197,7 +197,7 @@ npx playwright test
 ## Tech Stack
 
 - **Backend:** Python 3.11+, FastAPI, Pydantic v2, `httpx`, `asyncio`, SQLite, WebSockets
-- **Frontend:** React 18, Vite 8, Leaflet + `react-leaflet`, custom rolling SVG charts, custom 4-theme CSS
+- **Frontend:** React 18, Vite 8, Leaflet + `react-leaflet`, custom rolling SVG charts, custom 6-theme CSS
 - **Testing:** `pytest` / `pytest-asyncio`, Vitest, Testing Library, Playwright (Chromium)
 - **External Data & APIs:** Open-Meteo, NASA POWER, NOAA SWPC, OSRM, OpenStreetMap
 - **Security:** HMAC-SHA256 telemetry signing, replay detection, SHA-256 hash-chained audit trail, optional HS256 JWT + RBAC (`AUTH_ENABLED=true`)
@@ -224,7 +224,7 @@ See [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md), [docs/PROJECT_STRUCTURE.md](
 ## Contributors
 
 - **Chris Darius Fredrick** (`RocketBuddyBro`) — architecture, Phase 3 intelligence/external/security pipeline, Phase 4 offline queue/auth/rerouting/demo ops, cross-sensor validation, webhooks, launcher scripts, QA & integration
-- **Mugilan S** — modular React control-room dashboard, 4-theme UI redesign, Vitest & Playwright tests, depot-checkpoint resume & journey progress bar
+- **Mugilan S** — modular React control-room dashboard, 6-theme UI redesign, Vitest & Playwright tests, depot-checkpoint resume & journey progress bar
 - **Varun Prasath M** (`VarunPrasath181`) — real environmental & cold-chain datasets (`data/nasa_power_route.json`, `weather_fallback.json`, `space_weather_fallback.json`, `cargo_profiles.json`, `cold_depots.json`, `reefer_specs.json`, `reefer_telemetry_sample.csv`)
 - **Harish.V** (`EMINENCE`) — thermal physics solver, physics rate/frozen-reading checks, `CompressorStatus.OFF` pipeline fixes, CI SHA-256 & Node 24 fixes
 - **U. Tushar Karthick** (`Fir3TK`) — Phase 2 integration, SQLite persistence, initial dashboard, lockfile & reproducibility

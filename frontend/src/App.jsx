@@ -19,6 +19,7 @@ const themes = [
   ["terminal", "Hacker terminal"],
   ["aurora", "Aurora"],
   ["ocean", "Ocean blue"],
+  ["sunset", "Sunset"],
 ];
 
 export default function App() {

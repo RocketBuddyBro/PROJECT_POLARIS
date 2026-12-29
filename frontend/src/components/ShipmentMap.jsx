@@ -206,6 +206,8 @@ export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute,
           ? "shipment-map"
           : theme === "ocean"
             ? "shipment-map shipment-map-ocean"
+            : theme === "sunset"
+              ? "shipment-map shipment-map-sunset"
             : "shipment-map shipment-map-dark"}
         key={`${shipment?.shipment_id || "empty"}-${theme}`}
         center={[center.lat, center.lon]}

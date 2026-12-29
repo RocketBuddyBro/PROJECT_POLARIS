@@ -48,6 +48,8 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); out
 .shipment-map-dark .leaflet-tile { filter: brightness(0.68) invert(1) hue-rotate(180deg) saturate(0.7); }
 .shipment-map-ocean { background-color: #082a3b; }
 .shipment-map-ocean .leaflet-tile { filter: brightness(0.78) saturate(0.78) sepia(0.12) hue-rotate(145deg); }
+.shipment-map-sunset { background-color: #3c1e25; }
+.shipment-map-sunset .leaflet-tile { filter: brightness(0.78) saturate(0.88) sepia(0.28) hue-rotate(320deg); }
 .journey-progress-heading, .journey-distance, .journey-locations { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .journey-progress-heading h2 { margin: 4px 0 0; color: var(--ui-text, var(--text, #eaf3fc)); font-size: 0.95rem; }
 .journey-progress-heading > strong { color: var(--ui-accent, var(--cyan, #0f766e)); font: 800 1.1rem ui-monospace, "Cascadia Code", Consolas, monospace; }
@@ -1326,6 +1328,43 @@ body {
   --ui-service-text: #efc7ce;
 }
 
+:root[data-theme="sunset"] {
+  color-scheme: dark;
+  --ui-font-family: "Aptos", "Segoe UI", sans-serif;
+  --ui-button-radius: 9px;
+  --ui-button-shadow: 0 2px 7px rgba(43, 15, 21, 0.24);
+  --ui-primary-gradient: linear-gradient(125deg, #d45d42, #a8434f);
+  --ui-primary-shadow: 0 4px 16px rgba(210, 91, 63, 0.25);
+  --ui-page: #24171d;
+  --ui-surface: #332027;
+  --ui-surface-alt: #422932;
+  --ui-text: #f1dfe0;
+  --ui-heading: #fff3e8;
+  --ui-muted: #c7a6a4;
+  --ui-border: #67414a;
+  --ui-border-soft: #51343b;
+  --ui-accent: #ffad75;
+  --ui-accent-soft: #4a3035;
+  --ui-brand: #a8434f;
+  --ui-primary: #c65343;
+  --ui-primary-text: #fff7ef;
+  --ui-success-text: #a9dfb8;
+  --ui-success-bg: #283b31;
+  --ui-success-border: #456b50;
+  --ui-warning-text: #ffd28c;
+  --ui-warning-bg: #48351f;
+  --ui-warning-border: #80603a;
+  --ui-danger-text: #ffadb0;
+  --ui-danger-bg: #48252e;
+  --ui-danger-border: #81424d;
+  --ui-info-text: #f2c2a3;
+  --ui-info-bg: #493039;
+  --ui-chart-grid: #583b41;
+  --ui-service-bg: #432b31;
+  --ui-service-border: #754650;
+  --ui-service-text: #f5ceca;
+}
+
 .workspace-shell {
   font-family: var(--ui-font-family);
   color: var(--ui-text);
@@ -1438,6 +1477,10 @@ body {
 
 :root[data-theme="ocean"] .brand-mark {
   background: linear-gradient(145deg, #087e8b, #17648f);
+}
+
+:root[data-theme="sunset"] .brand-mark {
+  background: linear-gradient(145deg, #f39a55, #bf4651);
 }
 
 :root[data-theme="aurora"] .page-intro h1 {
