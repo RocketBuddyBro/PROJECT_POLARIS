@@ -227,6 +227,26 @@ export function useDashboard() {
     setNotice(`Cold depot reached — waiting to continue to ${data.destination}`);
   }, [selectedId]);
 
+  const acceptTruckProgress = useCallback((data) => {
+    if (data?.shipment_id !== selectedId || !data.location) return;
+    setReadings((current) => {
+      const latest = current.at(-1);
+      const progressReading = {
+        ...(latest || { shipment_id: selectedId }),
+        reading_id: latest?.reading_id || `truck-progress-${selectedId}`,
+        // Keep the sensor timestamp untouched: route position can be current
+        // even when the sensor feed is offline.
+        timestamp: latest?.timestamp || data.timestamp || new Date().toISOString(),
+        route_updated_at: data.timestamp,
+        location: data.location,
+        route_progress: data.route_progress,
+      };
+      return latest
+        ? sortReadings([...current.slice(0, -1), progressReading])
+        : [progressReading];
+    });
+  }, [selectedId]);
+
   // Intelligence refresh (audit #8): risk/recommendations otherwise move on
   // a 30 s poll, which lags behind live alerts by up to half a minute. A
   // new alert over the alerts WebSocket means the assessment just changed,
@@ -286,6 +306,7 @@ export function useDashboard() {
       if (payload?.type === "sensor_update") acceptReading(payload.data);
       else if (payload?.type === "simulation_stopped") acceptSimulationStop(payload.data);
       else if (payload?.type === "depot_reached") acceptDepotReached(payload.data);
+      else if (payload?.type === "truck_progress") acceptTruckProgress(payload.data);
     },
   );
   const alertsSocketStatus = useReconnectSocket(websocketUrl("/ws/alerts"), acceptAlert);

@@ -290,18 +290,20 @@ class SimulationEngine:
         state.sequence_number += 1
         
         # Apply active scenarios
-        if state.shipment_id in self.active_scenarios:
+        if self.active_scenarios.get(state.shipment_id):
             now = datetime.utcnow()
             for scenario in self.active_scenarios[state.shipment_id]:
-                # Check if scenario is still active
                 scenario_end = scenario.start_time + timedelta(seconds=scenario.duration)
-                
-                if now < scenario_end and not scenario.completed:
-                    self._apply_scenario_effects(state, scenario)
-                elif now >= scenario_end and not scenario.completed:
+                if now >= scenario_end and not scenario.completed:
                     scenario.completed = True
-                    # Reset effects when scenario ends
-                    self._reset_scenario_effects(state, scenario)
+
+            # Rebuild the combined state from defaults and every scenario
+            # that is still active. Resetting an expired scenario directly
+            # can otherwise clear effects owned by overlapping scenarios.
+            self._reset_scenario_effects(state, {})
+            for scenario in self.active_scenarios[state.shipment_id]:
+                if not scenario.completed:
+                    self._apply_scenario_effects(state, scenario)
         
         # Update temperature using thermal model (thermostat-cycled around
         # the cargo setpoint so a working compressor holds the safe band)
@@ -331,7 +333,15 @@ class SimulationEngine:
     
     def _reset_scenario_effects(self, state: SimulationState, scenario: ActiveScenario):
         """Reset scenario effects when scenario ends."""
-        effects = scenario.effects
+        effects = scenario.effects if isinstance(scenario, ActiveScenario) else scenario
+        if not effects:
+            effects = {
+                "compressor_status": "working",
+                "door_state": "closed",
+                "ambient_temp": 32.0,
+                "tamper": False,
+                "signal_loss": False,
+            }
         
         # Reset compressor to working
         if "compressor_status" in effects:
@@ -818,6 +828,27 @@ class SimulationEngine:
             for shipment_id, state in list(self.simulations.items()):
                 # Update simulation
                 self._update_simulation(state)
+
+                # Sensor readings are intentionally withheld during signal
+                # loss, but the simulated vehicle still moves. Keep the map
+                # and journey progress tied to the server-side route state so
+                # the dashboard does not make the truck appear stalled.
+                if state.signal_loss:
+                    event = {
+                        "event": "truck_progress",
+                        "shipment_id": shipment_id,
+                        "route_progress": state.route_progress,
+                        "location": state.location.model_dump(mode="json") if state.location else None,
+                        "timestamp": datetime.utcnow().isoformat(),
+                    }
+                    for callback in self._simulation_event_callbacks:
+                        try:
+                            if asyncio.iscoroutinefunction(callback):
+                                await callback(event)
+                            else:
+                                callback(event)
+                        except Exception as exc:
+                            print(f"Error in simulation progress callback: {exc}")
                 
                 # Generate telemetry
                 reading = self.generate_telemetry(state)

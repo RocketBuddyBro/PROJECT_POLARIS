@@ -271,6 +271,13 @@ class RuntimeState:
                 "timestamp": event.get("timestamp"),
             })
             return
+        if event.get("event") == "truck_progress":
+            await manager.broadcast_shipment_event(shipment_id, {
+                "type": "truck_progress",
+                "data": event,
+                "timestamp": event.get("timestamp"),
+            })
+            return
         await manager.broadcast_shipment_event(shipment_id, {
             "type": "simulation_stopped",
             "data": event,

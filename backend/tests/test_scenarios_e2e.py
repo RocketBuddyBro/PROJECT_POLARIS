@@ -306,3 +306,55 @@ def test_scenario_effects_apply_and_reset(tmp_path, monkeypatch, scenario_id):
         assert state.tamper_active is False
     elif scenario_id == "signal_loss":
         assert state.signal_loss is False
+
+
+def test_expiring_one_of_three_scenarios_preserves_motion_and_other_effects(tmp_path, monkeypatch):
+    runtime, engine, _ = _runtime(tmp_path, monkeypatch)
+    compressor = _apply_scenario(engine, "compressor_failure", duration=300)
+    door = _apply_scenario(engine, "door_open", duration=60)
+    weather = _apply_scenario(engine, "weather_stress", duration=600)
+
+    _, state = _tick(runtime, engine)
+    progress_before_expiry = state.route_progress
+    assert state.compressor_state == CompressorState.FAILED
+    assert state.door_state == DoorState.OPEN
+    assert state.ambient_temp == 40.0
+
+    door.start_time -= timedelta(seconds=door.duration + 1)
+    _, state = _tick(runtime, engine)
+
+    assert state.route_progress > progress_before_expiry
+    assert state.compressor_state == CompressorState.FAILED
+    assert state.door_state == DoorState.CLOSED
+    assert state.ambient_temp == 40.0
+    assert not compressor.completed
+    assert door.completed
+    assert not weather.completed
+
+
+def test_signal_loss_keeps_broadcasting_truck_route_progress(tmp_path, monkeypatch):
+    _, engine, _ = _runtime(tmp_path, monkeypatch)
+    _apply_scenario(engine, "signal_loss", duration=999)
+    events = []
+    progressed = asyncio.Event()
+
+    async def capture(event):
+        events.append(event)
+        if event.get("event") == "truck_progress":
+            progressed.set()
+
+    engine.add_simulation_event_callback(capture)
+
+    async def run_one_tick():
+        task = asyncio.create_task(engine.run())
+        await asyncio.wait_for(progressed.wait(), timeout=1)
+        engine.stop()
+        await task
+
+    asyncio.run(run_one_tick())
+
+    progress_events = [event for event in events if event.get("event") == "truck_progress"]
+    assert progress_events
+    assert progress_events[0]["shipment_id"] == SID
+    assert progress_events[0]["route_progress"] > 0
+    assert progress_events[0]["location"] is not None
