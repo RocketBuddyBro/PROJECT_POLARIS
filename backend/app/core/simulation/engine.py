@@ -584,7 +584,21 @@ class SimulationEngine:
                         Location(lat=leg_points[idx][0], lon=leg_points[idx][1]),
                     ),
                 )
-                leg_points = leg_points[nearest_idx:]
+                join_lat, join_lon = leg_points[nearest_idx]
+                join_dist_km = haversine_km(
+                    truck_location, Location(lat=join_lat, lon=join_lon)
+                )
+                connector: List[Tuple[float, float]] = []
+                if join_dist_km > 2.0 and self._routing_client is not None:
+                    try:
+                        conn_res = await self._routing_client.calculate_route(
+                            truck_location, Location(lat=join_lat, lon=join_lon)
+                        )
+                        conn_coords = ((conn_res or {}).get("data") or {}).get("coordinates")
+                        connector = self._points_from_geojson(conn_coords)
+                    except Exception:
+                        connector = []
+                leg_points = connector + leg_points[nearest_idx:]
         for point in leg_points:
             if merged and merged[-1] == point:
                 continue
