@@ -237,4 +237,4 @@ See [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md), [docs/PROJECT_STRUCTURE.md](
 
 ## License
 
-License TBD (to be finalized by the team).
+Released under the [MIT License](LICENSE). Each contributor retains copyright ownership over their own contributions; see [CREDITS.md](CREDITS.md) for the detailed per-contributor ownership record and third-party data/API attributions.
