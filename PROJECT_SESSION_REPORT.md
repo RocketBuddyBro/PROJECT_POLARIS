@@ -4,7 +4,45 @@
 
 ## Summary
 
-The POLARIS application was started and run locally for both the backend and frontend. The demo reset error was diagnosed and fixed, the services were verified through API calls, and the project's implementation, test, build, and production-readiness state was assessed.
+POLARIS has been run locally with its frontend and backend, and the dashboard's demo and shipment-completion flows were verified. A stalled simulation restart was traced to telemetry replay rejection and fixed so sequence numbers continue from saved history. The fix and regression test are included in commit `c801ec4`, which is present in `origin/main`.
+
+## What We Did and What Remains
+
+### Completed
+
+- Started and verified the frontend dashboard and backend API locally.
+- Enabled demo mode so the demo reset action succeeds.
+- Added and verified audit-chain feedback, destination confirmation, and demo
+  fast-forward behavior.
+- Fixed simulation restarts so telemetry continues from the latest saved
+  sequence number instead of being rejected as replayed data.
+- Added a regression test for the restart sequence and documented the behavior.
+- Pulled and pushed `main`; at the sync check, local `main` and `origin/main`
+  both pointed to `a906ba3`, which includes `c801ec4`.
+- Verified the focused API tests (4 passed), and previously verified the
+  backend suite (204 passed), frontend unit tests (32 passed), Playwright
+  browser tests (4 passed), and frontend production build.
+
+### Current Runtime Check
+
+- Dashboard: `http://localhost:5173` returned HTTP 200.
+- Backend: `/health` reported `healthy`, with two active simulations and fresh
+  telemetry for both demo shipments.
+- The PRD shipment's completed journey and destination confirmation popup were
+  verified in the browser.
+
+### Remaining
+
+- For production deployment: device-side signing and key management, secret
+  rotation, TLS/reverse-proxy setup, restricted CORS, database migrations,
+  deployment/scaling strategy, external-feed monitoring, and thermal-model
+  calibration remain.
+- Docker deployment could not be tested because Docker is unavailable in this
+  environment.
+- Simulation state is in memory; after a backend restart, required demo
+  simulations must be started again.
+- See [Remaining Production and Deployment Work](#remaining-production-and-deployment-work)
+  below for the detailed backlog.
 
 ## Application Status
 
@@ -321,8 +359,10 @@ was updated in `backend/README.md`.
 - The backend health endpoint reported healthy and the frontend returned HTTP
   200 during verification.
 
-Restarting the backend clears in-memory simulation state. The PRD shipment was
-restarted and verified; the VAC shipment was left inactive.
+Restarting the backend clears in-memory simulation state. Immediately after
+that restart, the PRD shipment was restarted and verified while VAC was left
+inactive. A later health check reported both demo simulations active with
+fresh telemetry.
 
 ## Readiness Assessment
 

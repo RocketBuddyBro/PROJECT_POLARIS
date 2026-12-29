@@ -11,7 +11,7 @@ const truckIcon = L.divIcon({
 });
 
 // Distinct line colours for alternative routes (up to five).
-const ALTERNATIVE_COLORS = ["#4d9fff", "#b478ff", "#38c6d9", "#f59f4c", "#7ddc8a", "#ff7ab8"];
+const ALTERNATIVE_COLORS = ["#facc15", "#22c55e", "#38c6d9", "#f59f4c", "#b478ff", "#ff7ab8"];
 
 // Plan B diversion line (Patch #7): cyan, deliberately outside the risk
 // palette and the alternative-route palette.
@@ -71,7 +71,7 @@ export function formatDelta(value, unit) {
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} ${unit}`;
 }
 
-export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueStatus, diversion, routeOverride, previewedAlternativeIndex = null }) {
+export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute, alerts, queueStatus, diversion, routeOverride, previewedAlternativeIndex = null }) {
   const waypointRoute = shipment?.route?.length
     ? shipment.route
     : shipment
@@ -165,7 +165,8 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
         <span className={`map-risk ${String(risk?.level || "").toLowerCase()}`}>Route risk · {risk?.level ? String(risk.level).toUpperCase() : "--"}</span>
       </div>
       <MapContainer
-        key={shipment?.shipment_id || "empty"}
+        className={theme === "light" ? "shipment-map" : "shipment-map shipment-map-dark"}
+        key={`${shipment?.shipment_id || "empty"}-${theme}`}
         center={[center.lat, center.lon]}
         zoom={6}
         scrollWheelZoom
