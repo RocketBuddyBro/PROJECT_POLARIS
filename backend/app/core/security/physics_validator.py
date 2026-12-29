@@ -1,23 +1,17 @@
+
 """Physics cross-validation for sensor readings.
 
-Wraps the existing ``ThermalModel`` to check whether a reading is
-*physically consistent* with the previous state:
+Checks whether sensor telemetry is physically plausible by comparing
+observed readings with the thermal model and checking humidity, door,
+temperature-rate, and frozen-sensor consistency.
 
-1. **Temperature** — measured vs. physics-projected (via
-   ``ThermalModel.validate_physics``).
-2. **Humidity correlation** — door opening admits moist air, so humidity
-   should not collapse while the door is open; a sealed container with
-   near-saturation humidity is suspicious.
-3. **Door state consistency** — an "open" door with no humidity response
-   (or a "closed" door with a sudden humidity spike) contradicts the
-   physical behaviour of a refrigerated box.
-
-This is the layer that catches *validly signed but physically false*
-telemetry: HMAC proves origin, physics proves plausibility.
+HMAC proves message origin; physics checks whether the reported values
+are consistent with the expected behaviour of the refrigerated container.
 """
 
 import math
 from dataclasses import dataclass, field
+from math import sqrt
 from typing import Dict, List, Optional
 
 from app.core.simulation.thermal import ThermalModel
@@ -33,14 +27,26 @@ class PhysicsValidationResult:
     contradictions: List[str] = field(default_factory=list)
 
 
-# Documented thresholds.
-_HUMIDITY_DOOR_OPEN_DROP = 5.0  # %RH drop while door open is contradictory
-_SATURATED_HUMIDITY_CLOSED = 90.0  # %RH with door closed is suspicious
-_HUMIDITY_SPIKE_CLOSED = 15.0  # %RH jump while door closed is suspicious
-_CLOSED_COOLING_TEMP_RISE = 1.5  # °C rise with closed door + working compressor
-_CLOSED_COOLING_MIN_DT = 4.0  # seconds between samples for cooling-state check
-_MAX_TRUCK_SPEED_KMH = 180.0  # plausible upper bound for road reefer GPS jumps
+# Humidity thresholds.
+_HUMIDITY_DOOR_OPEN_DROP = 5.0
+_SATURATED_HUMIDITY_CLOSED = 90.0
+_HUMIDITY_SPIKE_CLOSED = 15.0
 
+# Frozen-reading detection thresholds.
+_FROZEN_TEMPERATURE_EPSILON = 0.02
+_FROZEN_HUMIDITY_EPSILON = 0.1
+_FROZEN_MIN_INTERVAL_SECONDS = 30.0
+_FROZEN_MIN_EXPECTED_CHANGE = 0.25
+
+# Model uncertainty growth, in degrees Celsius per square root minute.
+_MODEL_UNCERTAINTY_PER_SQRT_MINUTE = 0.1
+
+
+_CLOSED_COOLING_TEMP_RISE = 1.5  # °C rise with closed door + working compressor
+
+_CLOSED_COOLING_MIN_DT = 4.0  # seconds between samples for cooling-state check
+
+_MAX_TRUCK_SPEED_KMH = 180.0  # plausible upper bound for road reefer GPS jumps
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Great-circle distance between two lat/lon points in kilometres."""
@@ -60,6 +66,9 @@ class PhysicsValidator:
         thermal_model: Optional[ThermalModel] = None,
         temperature_tolerance: float = 2.5,
     ) -> None:
+        if temperature_tolerance <= 0:
+            raise ValueError("temperature_tolerance must be positive")
+
         self.thermal_model = thermal_model or ThermalModel()
         self.temperature_tolerance = temperature_tolerance
 
@@ -70,32 +79,68 @@ class PhysicsValidator:
         ambient_temp: float = 30.0,
         tolerance: Optional[float] = None,
     ) -> PhysicsValidationResult:
-        """Validate one reading, optionally against the previous reading.
+        """Validate a reading, optionally against its previous reading.
 
-        Without a previous reading only absolute-consistency checks run
-        (e.g. saturated humidity with a closed door).
+        Without a previous reading, only absolute checks can run.
         """
         tol = tolerance if tolerance is not None else self.temperature_tolerance
+
+        if tol <= 0:
+            raise ValueError("tolerance must be positive")
+
         checks: List[Dict[str, object]] = []
         contradictions: List[str] = []
 
-        checks.append(self._temperature_check(reading, previous, ambient_temp, tol, contradictions))
+        temperature_check, predicted, elapsed = self._temperature_check(
+            reading,
+            previous,
+            ambient_temp,
+            tol,
+            contradictions,
+        )
+        checks.append(temperature_check)
+
         if previous is not None:
-            checks.append(self._humidity_check(reading, previous, contradictions))
-            checks.append(self._door_consistency_check(reading, previous, contradictions))
+            checks.append(
+                self._temperature_rate_check(
+                    reading,
+                    previous,
+                    predicted,
+                    elapsed,
+                    tol,
+                    contradictions,
+                )
+            )
+            checks.append(
+                self._frozen_reading_check(
+                    reading,
+                    previous,
+                    predicted,
+                    elapsed,
+                    contradictions,
+                )
+            )
+            checks.append(
+                self._humidity_check(reading, previous, contradictions)
+            )
+            checks.append(
+                self._door_consistency_check(reading, previous, contradictions)
+            )
             checks.append(self._compressor_thermal_check(reading, previous, contradictions))
             checks.append(self._gps_movement_check(reading, previous, contradictions))
         else:
-            checks.append(self._absolute_humidity_check(reading, contradictions))
+            checks.append(
+                self._absolute_humidity_check(reading, contradictions)
+            )
 
         return PhysicsValidationResult(
             valid=not contradictions,
-            checks=[c for c in checks if c is not None],
+            checks=checks,
             contradictions=contradictions,
         )
 
     # ------------------------------------------------------------------
-    # Individual checks
+    # Temperature physics
     # ------------------------------------------------------------------
     def _temperature_check(
         self,
@@ -104,65 +149,268 @@ class PhysicsValidator:
         ambient_temp: float,
         tolerance: float,
         contradictions: List[str],
-    ) -> Dict[str, object]:
+    ):
+        """Compare measured temperature with the model projection."""
         if previous is None:
-            return {"name": "temperature", "passed": True, "detail": "No previous reading; skipped."}
+            return (
+                {
+                    "name": "temperature",
+                    "passed": True,
+                    "detail": "No previous reading; skipped.",
+                },
+                None,
+                0.0,
+            )
 
-        dt = max(0.0, (reading.timestamp - previous.timestamp).total_seconds())
-        dt = min(dt, 60.0)  # cap stale-baseline projections
+        actual_elapsed = (
+            reading.timestamp - previous.timestamp
+        ).total_seconds()
+
+        if actual_elapsed < 0:
+            detail = "Reading timestamp precedes the previous reading."
+            contradictions.append(f"Timestamp contradiction: {detail}")
+            return (
+                {
+                    "name": "temperature",
+                    "passed": False,
+                    "detail": detail,
+                },
+                previous.temperature,
+                0.0,
+            )
+
+        # Retain the original stale-baseline projection cap.
+        elapsed = min(actual_elapsed, 60.0)
 
         from app.core.intelligence.anomaly import AnomalyDetector
 
         compressor_state = AnomalyDetector._compressor_state(reading)
         door_state = AnomalyDetector._door_state(previous)
+
         predicted = self.thermal_model.calculate_temperature_step(
-            previous.temperature, ambient_temp, compressor_state, door_state, dt
+            previous.temperature,
+            ambient_temp,
+            compressor_state,
+            door_state,
+            elapsed,
         )
-        result = self.thermal_model.validate_physics(
-            reading.temperature, predicted, tolerance=tolerance
+
+        # The uncertainty band grows slightly with projection duration.
+        elapsed_minutes = elapsed / 60.0
+        uncertainty = tolerance + (
+            _MODEL_UNCERTAINTY_PER_SQRT_MINUTE
+            * sqrt(elapsed_minutes)
         )
-        if not result["valid"]:
-            contradictions.append(
-                f"Temperature contradiction: measured {reading.temperature:.1f}°C vs "
-                f"predicted {predicted:.1f}°C (deviation {result['deviation']:.1f}°C)."
+
+        deviation = abs(reading.temperature - predicted)
+        lower_bound = predicted - uncertainty
+        upper_bound = predicted + uncertainty
+        passed = lower_bound <= reading.temperature <= upper_bound
+
+        detail = (
+            "Measured temperature is within the model uncertainty band."
+            if passed
+            else (
+                "Measured temperature is outside the model uncertainty band."
             )
+        )
+
+        if not passed:
+            contradictions.append(
+                f"Temperature contradiction: measured "
+                f"{reading.temperature:.2f}°C versus predicted "
+                f"{predicted:.2f}°C (deviation {deviation:.2f}°C; "
+                f"allowed uncertainty {uncertainty:.2f}°C)."
+            )
+
+        return (
+            {
+                "name": "temperature",
+                "passed": passed,
+                "detail": detail,
+                "measured": reading.temperature,
+                "predicted": round(predicted, 3),
+                "deviation": round(deviation, 3),
+                "uncertainty": round(uncertainty, 3),
+                "lower_bound": round(lower_bound, 3),
+                "upper_bound": round(upper_bound, 3),
+                "elapsed_seconds": elapsed,
+                "projection_capped": actual_elapsed > elapsed,
+            },
+            predicted,
+            elapsed,
+        )
+
+    def _temperature_rate_check(
+        self,
+        reading: SensorReading,
+        previous: SensorReading,
+        predicted: Optional[float],
+        elapsed: float,
+        tolerance: float,
+        contradictions: List[str],
+    ) -> Dict[str, object]:
+        """Compare observed dT/dt with the model-projected dT/dt."""
+        if elapsed <= 0 or predicted is None:
+            return {
+                "name": "temperature_rate",
+                "passed": True,
+                "detail": "Insufficient elapsed time for rate validation.",
+            }
+
+        elapsed_minutes = elapsed / 60.0
+
+        observed_rate = (
+            reading.temperature - previous.temperature
+        ) / elapsed_minutes
+
+        predicted_rate = (
+            predicted - previous.temperature
+        ) / elapsed_minutes
+
+        rate_deviation = abs(observed_rate - predicted_rate)
+
+        uncertainty = tolerance + (
+            _MODEL_UNCERTAINTY_PER_SQRT_MINUTE
+            * sqrt(elapsed_minutes)
+        )
+
+        # Express the temperature uncertainty as an allowable rate
+        # deviation. Use one minute as the minimum reference interval
+        # to avoid amplifying tiny timestamp intervals excessively.
+        allowed_rate_deviation = uncertainty / max(elapsed_minutes, 1.0)
+
+        passed = rate_deviation <= allowed_rate_deviation
+
+        detail = (
+            "Temperature rate is consistent with the thermal projection."
+            if passed
+            else (
+                "Observed temperature rate differs excessively "
+                "from the projected rate."
+            )
+        )
+
+        if not passed:
+            contradictions.append(
+                f"Temperature rate contradiction: observed "
+                f"{observed_rate:.2f}°C/min versus predicted "
+                f"{predicted_rate:.2f}°C/min."
+            )
+
         return {
-            "name": "temperature",
-            "passed": result["valid"],
-            "detail": result["reason"],
-            "measured": reading.temperature,
-            "predicted": round(predicted, 2),
-            "deviation": round(result["deviation"], 2),
+            "name": "temperature_rate",
+            "passed": passed,
+            "detail": detail,
+            "observed_rate_c_per_min": round(observed_rate, 3),
+            "predicted_rate_c_per_min": round(predicted_rate, 3),
+            "rate_deviation_c_per_min": round(rate_deviation, 3),
+            "allowed_rate_deviation_c_per_min": round(
+                allowed_rate_deviation, 3
+            ),
         }
 
+    def _frozen_reading_check(
+        self,
+        reading: SensorReading,
+        previous: SensorReading,
+        predicted: Optional[float],
+        elapsed: float,
+        contradictions: List[str],
+    ) -> Dict[str, object]:
+        """Detect effectively unchanged readings despite expected change."""
+        if predicted is None or elapsed < _FROZEN_MIN_INTERVAL_SECONDS:
+            return {
+                "name": "frozen_reading",
+                "passed": True,
+                "detail": "Insufficient evidence to assess frozen readings.",
+            }
+
+        temperature_delta = abs(
+            reading.temperature - previous.temperature
+        )
+        humidity_delta = abs(reading.humidity - previous.humidity)
+        expected_temperature_delta = abs(
+            predicted - previous.temperature
+        )
+
+        effectively_unchanged = (
+            temperature_delta <= _FROZEN_TEMPERATURE_EPSILON
+            and humidity_delta <= _FROZEN_HUMIDITY_EPSILON
+        )
+
+        suspicious = (
+            effectively_unchanged
+            and expected_temperature_delta >= _FROZEN_MIN_EXPECTED_CHANGE
+        )
+
+        detail = (
+            "Readings show a possible frozen sensor pattern."
+            if suspicious
+            else "No frozen-reading pattern detected."
+        )
+
+        if suspicious:
+            contradictions.append(
+                "Frozen reading suspicion: temperature and humidity "
+                "remain effectively unchanged despite an expected "
+                f"temperature change of {expected_temperature_delta:.2f}°C."
+            )
+
+        return {
+            "name": "frozen_reading",
+            "passed": not suspicious,
+            "detail": detail,
+            "temperature_delta": round(temperature_delta, 3),
+            "humidity_delta": round(humidity_delta, 3),
+            "expected_temperature_delta": round(
+                expected_temperature_delta, 3
+            ),
+        }
+
+    # ------------------------------------------------------------------
+    # Humidity and door consistency
+    # ------------------------------------------------------------------
     def _humidity_check(
         self,
         reading: SensorReading,
         previous: SensorReading,
         contradictions: List[str],
     ) -> Dict[str, object]:
-        """Door-open moisture influx vs. observed humidity change."""
+        """Check humidity behaviour against door state."""
         door_open_now = reading.door_state.value == "open"
         door_open_before = previous.door_state.value == "open"
         delta = reading.humidity - previous.humidity
 
         passed = True
         detail = "Humidity change consistent with door state."
+
         if door_open_now and delta < -_HUMIDITY_DOOR_OPEN_DROP:
             passed = False
             detail = (
                 f"Door open but humidity dropped {abs(delta):.1f}%RH — "
-                f"moist-air influx should raise humidity."
+                "moist-air influx should raise humidity."
             )
             contradictions.append(f"Humidity contradiction: {detail}")
-        elif not door_open_now and not door_open_before and delta > _HUMIDITY_SPIKE_CLOSED:
+
+        elif (
+            not door_open_now
+            and not door_open_before
+            and delta > _HUMIDITY_SPIKE_CLOSED
+        ):
             passed = False
             detail = (
                 f"Humidity spiked {delta:.1f}%RH with door closed — "
-                f"no physical moisture source."
+                "no physical moisture source."
             )
             contradictions.append(f"Humidity contradiction: {detail}")
-        return {"name": "humidity", "passed": passed, "detail": detail, "delta_rh": round(delta, 1)}
+
+        return {
+            "name": "humidity",
+            "passed": passed,
+            "detail": detail,
+            "delta_rh": round(delta, 1),
+        }
 
     def _door_consistency_check(
         self,
@@ -170,26 +418,33 @@ class PhysicsValidator:
         previous: SensorReading,
         contradictions: List[str],
     ) -> Dict[str, object]:
-        """Door state changes should have observable thermal/humidity effects."""
+        """Check whether a door opening has any observable response."""
         door_now = reading.door_state.value == "open"
         door_before = previous.door_state.value == "open"
+
         passed = True
         detail = "Door state consistent with observed changes."
 
-        if door_before and not door_now:
-            # Closing is fine; no contradiction.
-            pass
-        elif not door_before and door_now:
-            # Opening: expect *some* humidity response soon; if humidity is
-            # frozen identical while door opens, that's suspicious.
-            if reading.humidity == previous.humidity and reading.temperature == previous.temperature:
+        if not door_before and door_now:
+            if (
+                reading.humidity == previous.humidity
+                and reading.temperature == previous.temperature
+            ):
                 passed = False
                 detail = (
-                    "Door opened but temperature and humidity are bit-identical "
-                    "to the previous reading — no physical response."
+                    "Door opened but temperature and humidity are "
+                    "bit-identical to the previous reading — "
+                    "no physical response."
                 )
-                contradictions.append(f"Door consistency contradiction: {detail}")
-        return {"name": "door_consistency", "passed": passed, "detail": detail}
+                contradictions.append(
+                    f"Door consistency contradiction: {detail}"
+                )
+
+        return {
+            "name": "door_consistency",
+            "passed": passed,
+            "detail": detail,
+        }
 
     def _compressor_thermal_check(
         self,
@@ -276,16 +531,27 @@ class PhysicsValidator:
         reading: SensorReading,
         contradictions: List[str],
     ) -> Dict[str, object]:
-        """Standalone check: saturated humidity with a closed door."""
+        """Check standalone humidity plausibility."""
         door_closed = reading.door_state.value == "closed"
+
         passed = True
         detail = "Absolute humidity check passed."
-        if door_closed and reading.humidity >= _SATURATED_HUMIDITY_CLOSED:
+
+        if (
+            door_closed
+            and reading.humidity >= _SATURATED_HUMIDITY_CLOSED
+        ):
             passed = False
             detail = (
-                f"Humidity {reading.humidity:.0f}%RH with door closed is "
-                f"suspicious for a refrigerated container (condensation expected "
-                f"to lower it)."
+                f"Humidity {reading.humidity:.0f}%RH with door closed "
+                "is suspicious for a refrigerated container."
             )
-            contradictions.append(f"Humidity plausibility: {detail}")
-        return {"name": "humidity_absolute", "passed": passed, "detail": detail}
+            contradictions.append(
+                f"Humidity plausibility: {detail}"
+            )
+
+        return {
+            "name": "humidity_absolute",
+            "passed": passed,
+            "detail": detail,
+        }

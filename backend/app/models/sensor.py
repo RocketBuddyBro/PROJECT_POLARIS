@@ -1,4 +1,4 @@
-"""Sensor reading data models."""
+﻿"""Sensor reading data models."""
 
 from datetime import datetime
 from enum import Enum
@@ -11,6 +11,7 @@ from app.models.shipment import Location
 class CompressorStatus(str, Enum):
     """Refrigeration compressor status."""
     WORKING = "working"
+    OFF = "off"
     DEGRADED = "degraded"
     FAILED = "failed"
 
@@ -26,7 +27,7 @@ class SensorReading(BaseModel):
     reading_id: str = Field(..., description="Unique reading identifier")
     shipment_id: str = Field(..., description="Shipment identifier")
     timestamp: datetime = Field(..., description="Reading timestamp")
-    temperature: float = Field(..., ge=-50, le=50, description="Temperature (°C)")
+    temperature: float = Field(..., ge=-50, le=50, description="Temperature (Â°C)")
     humidity: float = Field(..., ge=0, le=100, description="Humidity (%)")
     door_state: DoorState = Field(default=DoorState.CLOSED)
     compressor_status: CompressorStatus = Field(default=CompressorStatus.WORKING)
