@@ -36,6 +36,16 @@ export default function App() {
     setRoutePreviewIndex(null);
   }, [dashboard.selectedId]);
 
+  // Residual R1: allow Escape anywhere on the page to dismiss the arrival modal.
+  useEffect(() => {
+    if (dashboard.arrivalNotice?.shipmentId !== dashboard.selectedId) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") dashboard.dismissArrivalNotice();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dashboard.arrivalNotice, dashboard.selectedId, dashboard.dismissArrivalNotice]);
+
   // Plan B (Patch #7): the divert button highlights itself automatically
   // when risk is high/critical or an equipment-failure / tamper alert is
   // still open — no external trigger involved.

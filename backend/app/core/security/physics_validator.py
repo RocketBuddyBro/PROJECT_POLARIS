@@ -86,6 +86,7 @@ class PhysicsValidator:
         previous: Optional[SensorReading] = None,
         ambient_temp: float = 30.0,
         tolerance: Optional[float] = None,
+        speed_multiplier: float = 1.0,
     ) -> PhysicsValidationResult:
         """Validate a reading, optionally against its previous reading.
 
@@ -135,7 +136,7 @@ class PhysicsValidator:
                 self._door_consistency_check(reading, previous, contradictions)
             )
             checks.append(self._compressor_thermal_check(reading, previous, contradictions))
-            checks.append(self._gps_movement_check(reading, previous, contradictions))
+            checks.append(self._gps_movement_check(reading, previous, contradictions, speed_multiplier=speed_multiplier))
         else:
             checks.append(
                 self._absolute_humidity_check(reading, contradictions)
@@ -524,6 +525,7 @@ class PhysicsValidator:
         reading: SensorReading,
         previous: SensorReading,
         contradictions: List[str],
+        speed_multiplier: float = 1.0,
     ) -> Dict[str, object]:
         """Cross-check consecutive GPS fixes for impossible teleportation."""
         loc_now = getattr(reading, "location", None)
@@ -535,8 +537,11 @@ class PhysicsValidator:
         if dt < 1.0:
             return {"name": "gps_movement", "passed": True, "detail": "Interval too short; skipped."}
 
+        # In accelerated demo playback, scale elapsed time by speed_multiplier
+        # so fast-forward movement is not falsely flagged as GPS spoofing.
+        effective_dt = dt * max(1.0, float(speed_multiplier or 1.0))
         distance_km = _haversine_km(loc_prev.lat, loc_prev.lon, loc_now.lat, loc_now.lon)
-        speed_kmh = distance_km / (dt / 3600.0)
+        speed_kmh = distance_km / (effective_dt / 3600.0)
         passed = speed_kmh <= _MAX_TRUCK_SPEED_KMH
         detail = f"Implied speed {speed_kmh:.1f} km/h within road-vehicle bounds."
         if not passed:

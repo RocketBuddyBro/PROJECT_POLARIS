@@ -440,6 +440,13 @@ export function useDashboard() {
         if (active && simStatus && typeof simStatus.running === "boolean") {
           setSimulationRunning(simStatus.running);
           if (!simStatus.running) setWsTelemetrySeen(false);
+          if (!speedDebounce.current && Number.isFinite(Number(simStatus.speed_multiplier))) {
+            const serverSpeed = Math.max(1, Math.min(1000, Math.round(Number(simStatus.speed_multiplier))));
+            if (serverSpeed !== lastSentSpeed.current) {
+              setJourneySpeed(serverSpeed);
+              lastSentSpeed.current = serverSpeed;
+            }
+          }
         }
       } catch {
         // Keep the last known simulation state on transient error.

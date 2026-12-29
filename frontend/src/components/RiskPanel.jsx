@@ -16,8 +16,11 @@ function factorLabel(factor) {
     factor?.evidence?.anomalies?.[0]?.description ||
     factor?.evidence?.detail;
   const category = factor?.category || factor?.name || "Risk";
-  const level = factor?.level ? `${factor.level}: ` : "";
-  return factor?.description || factor?.factor || `${category} ${level}${detail || ""}`.trim();
+  const level = factor?.level || "";
+  if (factor?.description) return factor.description;
+  if (factor?.factor) return factor.factor;
+  if (detail) return `${category}${level ? ` ${level}` : ""}: ${detail}`.trim();
+  return `${category}${level ? ` ${level}` : ""} (no issues reported)`.trim();
 }
 
 function recommendationLabel(recommendation) {
