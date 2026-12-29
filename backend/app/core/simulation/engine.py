@@ -568,6 +568,23 @@ class SimulationEngine:
                     cumulative[index + 1] - cumulative[index]
                 )
         merged = polyline["points"][: segment + 1] + [(truck_lat, truck_lon)]
+        # If leg_points is a full origin->destination alternative polyline
+        # (starting far behind the mid-route truck), slice off its prefix up
+        # to the point nearest the truck so the truck never drives backwards
+        # to the origin before joining the selected highway.
+        if len(leg_points) > 2:
+            start_dist_km = haversine_km(
+                truck_location, Location(lat=leg_points[0][0], lon=leg_points[0][1])
+            )
+            if start_dist_km > 5.0:
+                nearest_idx = min(
+                    range(len(leg_points)),
+                    key=lambda idx: haversine_km(
+                        truck_location,
+                        Location(lat=leg_points[idx][0], lon=leg_points[idx][1]),
+                    ),
+                )
+                leg_points = leg_points[nearest_idx:]
         for point in leg_points:
             if merged and merged[-1] == point:
                 continue

@@ -546,7 +546,7 @@ class PhysicsValidator:
         detail = f"Implied speed {speed_kmh:.1f} km/h within road-vehicle bounds."
         if not passed:
             detail = (
-                f"GPS jump of {distance_km:.2f} km in {dt:.0f}s implies "
+                f"GPS jump of {distance_km:.2f} km in {effective_dt:.0f}s implies "
                 f"{speed_kmh:.0f} km/h (exceeds {_MAX_TRUCK_SPEED_KMH:.0f} km/h limit)."
             )
             contradictions.append(f"GPS consistency contradiction: {detail}")
