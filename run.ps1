@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     POLARIS one-command launcher: dependencies -> backend API -> dashboard UI.
 
@@ -98,30 +98,54 @@ function Wait-ForHttp([string]$Url, [int]$TimeoutSec) {
     return $false
 }
 
-function Find-Python {
-    $candidates = @(
+function Find-PythonCandidates {
+    # Prefer stable versions with prebuilt wheels for pinned requirements first;
+    # newer interpreters (3.14/3.15) are still included as fallbacks.
+    $specs = @(
         @{ Exe = 'py';      Arg = '-3.12' },
         @{ Exe = 'py';      Arg = '-3.13' },
         @{ Exe = 'py';      Arg = '-3.11' },
+        @{ Exe = 'py';      Arg = '-3.14' },
+        @{ Exe = 'py';      Arg = '-3.15' },
         @{ Exe = 'python';  Arg = '' },
         @{ Exe = 'python3'; Arg = '' }
     )
-    foreach ($candidate in $candidates) {
+    $found = @()
+    $seenExe = @{}
+    foreach ($spec in $specs) {
         try {
             $cmdArgs = @()
-            if ($candidate.Arg) { $cmdArgs += $candidate.Arg }
-            $out = & $candidate.Exe @cmdArgs --version 2> $null
-            if ($LASTEXITCODE -ne 0) { continue }
-            $line = ($out | Select-Object -First 1)
-            if ($line -match '(\d+)\.(\d+)') {
-                $version = [version] "$($Matches[1]).$($Matches[2])"
-                if ($version -ge [version] '3.11') {
-                    return @{ Exe = $candidate.Exe; Arg = $candidate.Arg; Version = $version }
-                }
+            if ($spec.Arg) { $cmdArgs += $spec.Arg }
+            $probe = & $spec.Exe @cmdArgs -c "import sys; print(sys.executable); print(f'{sys.version_info[0]}.{sys.version_info[1]}')" 2> $null
+            if ($LASTEXITCODE -ne 0 -or -not $probe) { continue }
+            $lines = @($probe | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+            if ($lines.Count -lt 2) { continue }
+            $exePath = $lines[0]
+            $version = [version] $lines[1]
+            if ($version -lt [version] '3.11') { continue }
+            $key = $exePath.ToLowerInvariant()
+            if ($seenExe.ContainsKey($key)) { continue }
+            $seenExe[$key] = $true
+            $found += @{
+                Exe     = $spec.Exe
+                Arg     = $spec.Arg
+                ExePath = $exePath
+                Version = $version
+                Label   = ("$($spec.Exe) $($spec.Arg)").Trim()
             }
         } catch { continue }
     }
-    return $null
+    return ,$found
+}
+
+function Test-VenvHealthy([string]$PythonExe) {
+    if (-not (Test-Path $PythonExe)) { return $false }
+    try {
+        & $PythonExe -c "import fastapi, uvicorn, pydantic, httpx" 2> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
 }
 
 # --- optional git pull -------------------------------------------------------
@@ -143,8 +167,13 @@ foreach ($probe in @(
         @{ Port = $BackendPort;  Alive = $backendAlive;  Name = 'backend API' },
         @{ Port = $FrontendPort; Alive = $frontendAlive; Name = 'dashboard' }
     )) {
-    if ($probe.Alive) {
-        Write-Ok "$($probe.Name) already healthy on :$($probe.Port) - will reuse it."
+    if ($probe.Alive -and $Force) {
+        Write-Ok "Restarting $($probe.Name) on :$($probe.Port) (-Force)."
+        Stop-PortOwner $probe.Port
+        if ($probe.Port -eq $BackendPort)  { $backendAlive  = $false }
+        if ($probe.Port -eq $FrontendPort) { $frontendAlive = $false }
+    } elseif ($probe.Alive) {
+        Write-Ok "$($probe.Name) already healthy on :$($probe.Port) - will reuse it. (Tip: use -Force after git pull to restart with new code.)"
     } elseif (Test-PortInUse $probe.Port) {
         if ($Force) {
             Write-Ok "Port $($probe.Port) ($($probe.Name)) is held by a stale process (PID $(Get-PortOwner $probe.Port)) - killing it (-Force)."
@@ -164,36 +193,58 @@ if (-not $needBackend -and -not $needFrontend) {
 } else {
     # --- backend: venv + dependencies + server window ------------------------
     if ($needBackend) {
-        Write-Step 'Checking Python'
-        $python = Find-Python
-        if (-not $python) {
-            Write-Fail 'Python 3.11+ was not found. Install it (e.g., winget install Python.Python.3.12), then re-run.'
-        }
-        Write-Ok "Python $($python.Version) via '$($python.Exe) $($python.Arg)'."
+        Write-Step 'Checking Python environment'
+        $venvReady = $false
 
-        if (-not (Test-Path $VenvPython)) {
-            Write-Step 'Creating backend virtual environment (backend\venv)'
-            $pyArgs = @()
-            if ($python.Arg) { $pyArgs += $python.Arg }
-            $pyArgs += @('-m', 'venv', $VenvDir)
-            & $python.Exe @pyArgs
-            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $VenvPython)) {
-                Write-Fail 'Virtual environment creation failed.'
-            }
-            Write-Ok 'Virtual environment created.'
+        if (Test-VenvHealthy $VenvPython) {
+            Write-Ok 'Reusing healthy backend\venv.'
+            $venvReady = $true
         } else {
-            Write-Ok 'Reusing existing backend\venv.'
+            $candidates = Find-PythonCandidates
+            if (-not $candidates -or $candidates.Count -eq 0) {
+                Write-Fail 'Python 3.11+ was not found. Install Python 3.12 (e.g., winget install Python.Python.3.12), then re-run.'
+            }
+            $listLabel = ($candidates | ForEach-Object { "$($_.Version) ($($_.Label))" }) -join ', '
+            Write-Ok "Found Python candidates (tried in order): $listLabel"
+
+            # Reuse existing venv install attempt first if present; otherwise try each candidate cleanly.
+            foreach ($python in $candidates) {
+                Write-Step "Setting up backend\venv with Python $($python.Version) ($($python.Label))"
+                if (Test-Path $VenvDir) {
+                    Write-Ok 'Removing incompatible/incomplete backend\venv...'
+                    Remove-Item -Recurse -Force $VenvDir -ErrorAction SilentlyContinue
+                }
+
+                $pyArgs = @()
+                if ($python.Arg) { $pyArgs += $python.Arg }
+                $pyArgs += @('-m', 'venv', $VenvDir)
+                & $python.Exe @pyArgs
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path $VenvPython)) {
+                    Write-Host "    WARN: venv creation failed with Python $($python.Version) — trying next candidate..." -ForegroundColor Yellow
+                    continue
+                }
+
+                Write-Ok "Installing backend dependencies with Python $($python.Version) (first run can take a minute)..."
+                Push-Location $BackendDir
+                & $VenvPython -m pip install --disable-pip-version-check -r requirements.txt
+                $pipExit = $LASTEXITCODE
+                Pop-Location
+
+                if ($pipExit -eq 0 -and (Test-VenvHealthy $VenvPython)) {
+                    Write-Ok "Backend dependencies ready using Python $($python.Version)."
+                    $venvReady = $true
+                    break
+                }
+
+                Write-Host ("    WARN: pip install / import check failed with Python $($python.Version) " +
+                            "(common on brand-new Python 3.14/3.15 without prebuilt wheels) — trying next candidate...") -ForegroundColor Yellow
+            }
         }
 
-        Write-Step 'Installing backend dependencies (first run can take a minute)'
-        Push-Location $BackendDir
-        & $VenvPython -m pip install --disable-pip-version-check -r requirements.txt
-        $pipExit = $LASTEXITCODE
-        Pop-Location
-        if ($pipExit -ne 0) {
-            Write-Fail 'pip install failed - check network/proxy access to PyPI, then re-run (safe: it resumes).'
+        if (-not $venvReady) {
+            Write-Fail ('Failed to build backend\venv with every available Python version. ' +
+                        'Install Python 3.12 (winget install Python.Python.3.12) and re-run run.cmd.')
         }
-        Write-Ok 'Backend dependencies are ready.'
 
         Write-Step "Starting backend API on http://127.0.0.1:$BackendPort"
         $backendCmd = @'
