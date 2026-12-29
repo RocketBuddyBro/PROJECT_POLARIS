@@ -230,6 +230,7 @@ export default function App() {
 
         <section className="workspace-grid" id="route" aria-label="Shipment route and status">
           <ShipmentMap
+            theme={theme}
             shipment={dashboard.shipment}
             reading={dashboard.reading}
             risk={dashboard.risk}

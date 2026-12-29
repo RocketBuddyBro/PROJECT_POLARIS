@@ -45,6 +45,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); out
 
 .panel { background: linear-gradient(145deg, rgba(20, 31, 47, 0.98), rgba(15, 24, 37, 0.98)); border: 1px solid var(--border); border-radius: 13px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18); }
 .journey-progress { position: relative; overflow: hidden; padding: 16px 18px; margin: 0 0 16px; border-color: rgba(85, 201, 239, 0.28); background: radial-gradient(ellipse at 8% 0%, rgba(85, 201, 239, 0.1), transparent 45%), linear-gradient(145deg, rgba(20, 31, 47, 0.98), rgba(15, 24, 37, 0.98)); }
+.shipment-map-dark .leaflet-tile { filter: brightness(0.68) invert(1) hue-rotate(180deg) saturate(0.7); }
 .journey-progress-heading, .journey-distance, .journey-locations { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .journey-progress-heading h2 { margin: 4px 0 0; color: #eaf3fc; font-size: 0.95rem; }
 .journey-progress-heading > strong { color: var(--cyan); font: 800 1.1rem ui-monospace, "Cascadia Code", Consolas, monospace; text-shadow: 0 0 18px rgba(85, 201, 239, 0.3); }
