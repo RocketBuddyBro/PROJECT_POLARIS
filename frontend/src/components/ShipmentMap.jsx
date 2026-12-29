@@ -131,8 +131,16 @@ export function ShipmentMap({ shipment, reading, risk, reroute, alerts, queueSta
       }
     }
     const tail = currentPositions.slice(nearestIdx + 1);
-    return tail.length > 0 ? [[truckLat, truckLon], ...tail] : [];
-  }, [currentPositions, reading?.location?.lat, reading?.location?.lon]);
+    if (tail.length > 0) return [[truckLat, truckLon], ...tail];
+    // Audit #3: the truck sits on (or past) the final vertex. Returning an
+    // empty tail erased the route exactly when the journey completed — the
+    // legend still promised a risk-coloured line. Keep the full route drawn
+    // at progress >= 1; for any geometry where the nearest vertex is the
+    // last one (notably the 2-point fallback, which vanishes at the
+    // midpoint) keep the forward segment truck → destination.
+    if (Number(reading?.route_progress) >= 1) return currentPositions;
+    return [[truckLat, truckLon], currentPositions[currentPositions.length - 1]];
+  }, [currentPositions, reading?.location?.lat, reading?.location?.lon, reading?.route_progress]);
 
   const alternatives = Array.isArray(reroute?.alternatives) ? reroute.alternatives : [];
   const source = reroute?.provenance?.source

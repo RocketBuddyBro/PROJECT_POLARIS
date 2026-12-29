@@ -367,12 +367,13 @@ class POLARISIntelligenceEngine:
 
         # Phase 4: at elevated risk, surface the reroute decision point —
         # the recommendation cites the cold-chain/environmental evidence
-        # already assembled above, and points at the alternatives endpoint.
+        # already assembled above. Operator-facing copy: no raw endpoint
+        # URLs on the dashboard (the UI offers the alternatives stepper).
         if overall in ("high", "critical"):
             recommended_action = (
-                f"{recommended_action} Reroute decision: compare alternative "
-                f"routes via GET /api/shipments/{shipment.shipment_id}/"
-                f"reroute-options against the cited cold-chain evidence."
+                f"{recommended_action} Reroute decision: compare the suggested "
+                f"alternative routes against the cited cold-chain evidence "
+                f"before diverting."
             )
 
         return ShipmentRiskAssessment(

@@ -170,6 +170,69 @@ describe("ShipmentMap reroute rendering", () => {
   });
 });
 
+// Audit #3: the trimmed "forward of the truck" route must never collapse
+// to an empty polyline — at the last vertex (arrival) or on the 2-point
+// fallback past the midpoint.
+describe("ShipmentMap route retention at journey end", () => {
+  function solidRoutes() {
+    return screen.getAllByTestId("polyline").filter((node) => node.dataset.dash === "");
+  }
+
+  it("keeps the full route drawn when the truck reaches the last vertex", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={{ location: { lat: 12.9716, lon: 77.5946 }, route_progress: 1 }}
+        risk={{ level: "low" }}
+        reroute={rerouteFixture()}
+      />,
+    );
+    // Previously the trimmed tail was empty here and the solid route
+    // vanished exactly at arrival.
+    const solid = solidRoutes();
+    expect(solid).toHaveLength(1);
+    expect(solid[0].textContent).toBe(
+      JSON.stringify([[13.0827, 80.2707], [12.9, 79.0], [12.9716, 77.5946]]),
+    );
+  });
+
+  it("keeps a forward segment on 2-point geometry past the midpoint", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={{ location: { lat: 12.98, lon: 78.5 }, route_progress: 0.6 }}
+        risk={{ level: "low" }}
+        reroute={null}
+      />,
+    );
+    // The waypoint fallback used to erase the line at the midpoint; the
+    // truck → destination segment must stay visible.
+    const solid = solidRoutes();
+    expect(solid).toHaveLength(1);
+    expect(solid[0].textContent).toBe(
+      JSON.stringify([[12.98, 78.5], [12.9716, 77.5946]]),
+    );
+  });
+
+  it("still trims to the forward tail mid-route on road geometry", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={{ location: { lat: 13.05, lon: 79.8 }, route_progress: 0.4 }}
+        risk={{ level: "low" }}
+        reroute={rerouteFixture()}
+      />,
+    );
+    // Nearest vertex is the first one; the line runs truck → remaining
+    // waypoints, exactly as before the retention fix.
+    const solid = solidRoutes();
+    expect(solid).toHaveLength(1);
+    expect(solid[0].textContent).toBe(
+      JSON.stringify([[13.05, 79.8], [12.9, 79.0], [12.9716, 77.5946]]),
+    );
+  });
+});
+
 // --- Patch #4 (hazards) + Patch #7 (Plan B diversion) -------------------
 
 const diversionFixture = {

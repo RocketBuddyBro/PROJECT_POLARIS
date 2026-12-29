@@ -203,3 +203,45 @@ def test_demo_fast_forward_is_disabled_outside_demo_mode(tmp_path, monkeypatch):
 
     assert result.status_code == 403
     assert result.json()["detail"] == "Fast-forward requires DEMO_MODE=true"
+
+
+def test_scenario_before_start_returns_409_not_500(tmp_path, monkeypatch):
+    """A scenario with no live simulation is a conflict, not a server error.
+
+    The engine raises ValueError when the shipment has no running state;
+    the route must translate that into 409 instead of an unhandled 500.
+    """
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        f"sqlite:///{tmp_path / 'scenario-409.db'}",
+    )
+
+    with TestClient(app) as client:
+        result = client.post(
+            "/api/simulation/scenario",
+            json={
+                "shipment_id": "VAC-CHN-BLR-001",
+                "scenario_id": "compressor_failure",
+            },
+        )
+
+    assert result.status_code == 409
+    assert "Simulation not found" in result.json()["detail"]
+
+
+def test_demo_reset_restores_the_journey_speed_multiplier(tmp_path, monkeypatch):
+    """Reset stops simulations AND restores the default 1x demo speed."""
+    monkeypatch.setattr(
+        settings,
+        "database_url",
+        f"sqlite:///{tmp_path / 'reset-speed.db'}",
+    )
+    monkeypatch.setattr(settings, "demo_mode", True)
+
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        runtime.engine.speed_multiplier = 50.0
+        result = client.post("/api/demo/reset")
+        assert result.status_code == 200
+        assert runtime.engine.speed_multiplier == 1.0

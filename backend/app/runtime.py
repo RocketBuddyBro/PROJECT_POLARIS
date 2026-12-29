@@ -553,6 +553,10 @@ class RuntimeState:
         """
         for shipment_id in list(self.engine.simulations.keys()):
             self.engine.stop_simulation(shipment_id)
+        # The speed multiplier is engine-global, not per-simulation: a reset
+        # must restore the default 1x or every post-reset run would inherit
+        # whatever speed the last demo left behind.
+        self.engine.speed_multiplier = 1.0
 
         # In-memory security/intelligence state.
         self._active_alert_keys.clear()

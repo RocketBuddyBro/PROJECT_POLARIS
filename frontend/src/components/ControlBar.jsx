@@ -70,8 +70,11 @@ export function ControlBar({
   const [divertIndex, setDivertIndex] = useState(0);
   const [routeIdx, setRouteIdx] = useState(0);
   const resetDisabled = busy || resetBusy;
-  // Divert/Re-route act on a live shipment only (the backend rejects
-  // reroutes while no simulation runs).
+  // Unified "is the backend simulating this shipment" truth (audit #1/#7):
+  // the explicit start/stop state OR live telemetry observed for the
+  // selection (covers a page reload while the engine keeps running). Every
+  // run-dependent control — Start, Fast-forward, Stop, scenarios — keys off
+  // this single gate so no button ever disagrees with another.
   const live = simulationRunning || telemetryLive;
 
   // Emergency Divert choices: depots nearest → farthest (backend order),
@@ -151,17 +154,17 @@ export function ControlBar({
         </select>
       </label>
       <div className="control-actions">
-        <button className="button button-primary" onClick={onStart} disabled={!selectedId || busy || simulationRunning}>
+        <button className="button button-primary" onClick={onStart} disabled={!selectedId || busy || live}>
           Start simulation
         </button>
         <button
           className="button button-subtle"
           onClick={onFastForward}
-          disabled={!selectedId || busy || !simulationRunning || journeyComplete}
+          disabled={!selectedId || busy || !live || journeyComplete}
         >
           Fast-forward to destination
         </button>
-        <button className="button button-danger" onClick={onStop} disabled={!selectedId || busy || (!simulationRunning && !telemetryLive)}>
+        <button className="button button-danger" onClick={onStop} disabled={!selectedId || busy || !live}>
           Stop simulation
         </button>
         <label className="speed-control" title="Adjust demo journey speed along the route">
@@ -310,7 +313,9 @@ export function ControlBar({
             className="button button-subtle"
             key={id}
             onClick={() => onScenario(id)}
-            disabled={!selectedId || busy}
+            // Scenarios disrupt a LIVE simulation (audit #1): gating them
+            // on the run state keeps the 409 path out of the happy path.
+            disabled={!selectedId || busy || !live}
           >
             {label}
           </button>

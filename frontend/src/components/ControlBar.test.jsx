@@ -270,3 +270,27 @@ describe("ControlBar Re-route stepper", () => {
     expect(screen.getByRole("button", { name: "Applying…" })).toBeDisabled();
   });
 });
+
+// Audit #1/#7: every run-dependent control keys off one unified gate —
+// the explicit running state OR live telemetry observed after a reload.
+describe("ControlBar run gating", () => {
+  it("holds scenarios and Stop until the journey is live", () => {
+    renderBar({ simulationRunning: false, telemetryLive: false });
+    expect(screen.getByRole("button", { name: "Start simulation" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Fast-forward to destination" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Stop simulation" })).toBeDisabled();
+    // Scenarios disrupt a live simulation: disabled before Start (#1).
+    expect(screen.getByRole("button", { name: "Cooler failure" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Door opening" })).toBeDisabled();
+  });
+
+  it("unifies Start/Stop/Fast-forward/scenarios on live telemetry after a reload", () => {
+    // Backend still simulating after a page refresh: telemetry observed,
+    // explicit start state lost. All controls must agree (#7).
+    renderBar({ simulationRunning: false, telemetryLive: true });
+    expect(screen.getByRole("button", { name: "Start simulation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fast-forward to destination" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Stop simulation" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cooler failure" })).toBeEnabled();
+  });
+});

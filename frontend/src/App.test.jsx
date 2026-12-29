@@ -136,6 +136,9 @@ describe("POLARIS dashboard", () => {
   beforeEach(() => {
     MockWebSocket.instances = [];
     window.localStorage.clear();
+    // The arrival-dismissal ledger (audit #2) lives in sessionStorage;
+    // clear it so tests start from a never-celebrated session.
+    window.sessionStorage.clear();
     delete document.documentElement.dataset.theme;
     globalThis.fetch = createFetchMock();
   });
@@ -707,5 +710,333 @@ describe("POLARIS dashboard", () => {
     await user.click(screen.getByRole("button", { name: "Confirm reset" }));
 
     expect(await screen.findByText("Sign in required")).toBeInTheDocument();
+  });
+
+  // --- UI workflow audit regressions (2026-12-29) -------------------------
+
+  it("marks the shipment service unavailable only when the shipment list fails to load", async () => {
+    // Audit #4: the sidebar's "Service unavailable" is reserved for the
+    // initial shipment fetch — not for every failed action.
+    globalThis.fetch = vi.fn((url) => {
+      if (url.endsWith("/api/shipments")) {
+        return mockJsonResponse({ detail: "boom" }, 500);
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    render(<App />);
+
+    expect(await screen.findByText("Service unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Shipment service unavailable")).toBeInTheDocument();
+  });
+
+  it("keeps the sidebar Connected when only a control action fails", async () => {
+    const user = userEvent.setup();
+    globalThis.fetch = createFetchMock({
+      "/api/simulation/scenario": () => mockJsonResponse(
+        { detail: "Simulation not found" },
+        409,
+      ),
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Cooler failure" }));
+
+    // The action error surfaces inline; the shipment service stays up.
+    expect(await screen.findByText("Simulation not found (409)")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByText("Service unavailable")).not.toBeInTheDocument();
+  });
+
+  it("defaults the selection to the vaccine corridor and falls back to the first shipment", async () => {
+    // Audit #23: the demo narrative is vaccine-centric, so VAC-CHN-BLR-001
+    // wins the default selection regardless of seed order.
+    const prdShipment = {
+      shipment_id: "PRD-MUM-DEL-002",
+      origin: { lat: 19.076, lon: 72.8777, name: "Mumbai" },
+      destination: { lat: 28.6139, lon: 77.209, name: "Delhi" },
+      route: [
+        { lat: 19.076, lon: 72.8777, name: "Mumbai" },
+        { lat: 28.6139, lon: 77.209, name: "Delhi" },
+      ],
+      holdover_spec: { min_temp: 0, max_temp: 4, max_excursion_time: 7200 },
+    };
+    const fetchForList = (list) => vi.fn((url) => {
+      if (url.endsWith("/api/shipments")) return mockJsonResponse(list);
+      if (url.includes("/history")) return mockJsonResponse({ readings: [] });
+      if (url.includes("/api/alerts")) return mockJsonResponse([]);
+      if (url.endsWith("/risk")) {
+        return mockJsonResponse({ status: "idle", shipment_id: "seed" });
+      }
+      if (url.endsWith("/recommendations")) {
+        return mockJsonResponse({ status: "idle", shipment_id: "seed" });
+      }
+      if (url.includes("/api/environmental/route/")) return mockJsonResponse({});
+      if (url.includes("/reroute-options")) return mockJsonResponse(rerouteDefaults);
+      if (url.includes("/nearby-depots")) return mockJsonResponse({ depots: [] });
+      if (url.includes("/queue-status")) return mockJsonResponse(queueDefaults);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    globalThis.fetch = fetchForList([prdShipment, shipment]);
+    const first = render(<App />);
+    expect(await screen.findByDisplayValue("VAC-CHN-BLR-001")).toBeInTheDocument();
+    first.unmount();
+
+    globalThis.fetch = fetchForList([prdShipment]);
+    render(<App />);
+    expect(await screen.findByDisplayValue("PRD-MUM-DEL-002")).toBeInTheDocument();
+  });
+
+  it("debounces the journey-speed slider into a single committed POST", async () => {
+    // Audit #5: one drag must not become a POST per pixel tick.
+    globalThis.fetch = createFetchMock({
+      "/api/simulation/speed": { status: "ok" },
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    const speedPosts = () => globalThis.fetch.mock.calls
+      .filter(([url]) => url.includes("/api/simulation/speed"));
+    const slider = screen.getByRole("slider", { name: "Demo journey speed" });
+
+    for (const value of [10, 50, 100, 250, 500]) {
+      fireEvent.change(slider, { target: { value: String(value) } });
+    }
+    // Nothing commits while the drag is in flight...
+    expect(speedPosts()).toHaveLength(0);
+
+    // ...and once it settles, exactly one POST carries the final value.
+    await waitFor(() => expect(speedPosts()).toHaveLength(1), { timeout: 2000 });
+    expect(speedPosts()[0][0]).toContain("multiplier=500");
+  });
+
+  it("reverts the optimistic speed when the commit fails", async () => {
+    // Audit #14: the slider must never claim a speed the server rejected.
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    // The default fetch mock has no speed handler; give the first commit
+    // a success response so the revert anchor is a real accepted speed.
+    globalThis.fetch = createFetchMock({
+      "/api/simulation/speed": { status: "ok" },
+    });
+    const slider = screen.getByRole("slider", { name: "Demo journey speed" });
+    fireEvent.change(slider, { target: { value: "10" } });
+    await waitFor(() => {
+      const posts = globalThis.fetch.mock.calls
+        .filter(([url]) => url.includes("/api/simulation/speed"));
+      expect(posts).toHaveLength(1);
+    });
+    expect(slider.value).toBe("10");
+
+    // The endpoint starts refusing: snap back to the last accepted speed.
+    globalThis.fetch = createFetchMock({
+      "/api/simulation/speed": () => mockJsonResponse({ detail: "nope" }, 500),
+    });
+    fireEvent.change(slider, { target: { value: "999" } });
+
+    await waitFor(() => expect(slider.value).toBe("10"));
+    expect(await screen.findByText("nope (500)")).toBeInTheDocument();
+  });
+
+  it("refetches risk immediately when a live alert arrives", async () => {
+    // Audit #8: a new alert means the assessment just changed — pull it
+    // now instead of waiting for the 30 s poll.
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    const riskCalls = () => globalThis.fetch.mock.calls
+      .filter(([url]) => url.includes("/risk")).length;
+    const before = riskCalls();
+    expect(before).toBeGreaterThan(0);
+
+    const socket = MockWebSocket.instances.find((instance) =>
+      instance.url.endsWith("/ws/alerts"),
+    );
+    socket.onmessage({
+      data: JSON.stringify({
+        type: "new_alert",
+        data: {
+          alert_id: "alert-risk-1",
+          shipment_id: "VAC-CHN-BLR-001",
+          type: "spoilage_risk",
+          severity: "high",
+          message: "Temperature drifting upward.",
+          acknowledged: false,
+        },
+      }),
+    });
+
+    await waitFor(() => expect(riskCalls()).toBeGreaterThan(before));
+  });
+
+  it("restarts the holdover countdown on a fresh Start after an excursion", async () => {
+    // Audit #11: the previous run's excursion origin must not seed the
+    // next run's countdown.
+    const user = userEvent.setup();
+    const staleStart = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+    globalThis.fetch = createFetchMock({
+      "/history": {
+        readings: [{
+          reading_id: "stale-excursion-reading",
+          shipment_id: shipment.shipment_id,
+          timestamp: staleStart,
+          temperature: 14, // outside the 2–8 °C band
+          humidity: 65,
+          compressor_status: "working",
+          door_state: "closed",
+          trust_score: 96,
+          sequence_number: 1,
+          location: { lat: 13.0, lon: 80.0 },
+        }],
+      },
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    // The stale excursion began two hours ago: its budget is exhausted.
+    await waitFor(() => {
+      expect(document.querySelector(".holdover-row strong").textContent)
+        .toBe("00:00");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());
+
+    const socket = MockWebSocket.instances.find((instance) =>
+      instance.url.includes("/ws/shipments/"),
+    );
+    socket.onmessage({
+      data: JSON.stringify({
+        type: "sensor_update",
+        data: {
+          reading_id: "fresh-excursion-reading",
+          shipment_id: shipment.shipment_id,
+          timestamp: new Date().toISOString(),
+          temperature: 14,
+          humidity: 65,
+          compressor_status: "working",
+          door_state: "closed",
+          trust_score: 96,
+          sequence_number: 2,
+          location: { lat: 13.0, lon: 80.0 },
+        },
+      }),
+    });
+
+    // The fresh excursion counts from now, not from the stale start.
+    await waitFor(() => {
+      const countdown = document.querySelector(".holdover-row strong").textContent;
+      expect(countdown).toMatch(/^\d{2}:\d{2}$/);
+      expect(countdown).not.toBe("00:00");
+    });
+  });
+
+  it("keeps the diversion overlay when the stop request fails", async () => {
+    // Audit #12: the diverted geometry survives a failed Stop.
+    const user = userEvent.setup();
+    globalThis.fetch = createFetchMock({
+      // Marker order matters: reroute-options must be tested before the
+      // bare reroute POST marker (substring matching).
+      "/reroute-options": rerouteDefaults,
+      "/nearby-depots": {
+        depots: [{
+          name: "Sriperumbudur Cold Store",
+          city: "Sriperumbudur",
+          lat: 12.9667,
+          lon: 79.9333,
+          distance_km: 42.3,
+          coordinate_status: "approximate",
+        }],
+      },
+      "/reroute": {
+        shipment_id: shipment.shipment_id,
+        diverted_to: "Sriperumbudur Cold Store",
+        target_type: "nearest_depot",
+        distance_km: 38.7,
+        duration_min: 41.2,
+        coordinates: [[80.2707, 13.0827], [79.9448, 12.9394]],
+        from_location: { lat: 13.0827, lon: 80.2707 },
+        target_coords: { lat: 12.9394, lon: 79.9448 },
+        coordinate_status: "approximate",
+        provenance: { source: "live", fetched_at: null, is_stale: false },
+      },
+      "/api/simulation/stop": () => mockJsonResponse(
+        { detail: "Simulation not found" },
+        409,
+      ),
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Divert" }));
+    const divertNotice = /Plan B active — diverting to Sriperumbudur Cold Store/;
+    expect(await screen.findByText(divertNotice)).toBeInTheDocument();
+
+    // The stop now fails: the truck is still diverted, so the overlay and
+    // geometry must stay on screen.
+    await user.click(screen.getByRole("button", { name: "Stop simulation" }));
+    expect(await screen.findByText("Simulation not found (409)")).toBeInTheDocument();
+    expect(screen.getByText(divertNotice)).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+  });
+
+  it("does not re-open the arrival modal after a refresh, and re-arms on a fresh Start", async () => {
+    // Audit #2: the celebration is dismissed once per session per shipment.
+    const user = userEvent.setup();
+    const arrivalReading = (readingId, sequence) => ({
+      type: "sensor_update",
+      data: {
+        reading_id: readingId,
+        shipment_id: shipment.shipment_id,
+        timestamp: new Date().toISOString(),
+        temperature: 5.2,
+        humidity: 64.5,
+        trust_score: 91,
+        sequence_number: sequence,
+        route_progress: 1,
+        location: shipment.destination,
+      },
+    });
+
+    // First visit: celebrate once, keep the dismissal.
+    const first = render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    let socket = MockWebSocket.instances.find((instance) =>
+      instance.url.includes("/ws/shipments/"),
+    );
+    socket.onmessage({ data: JSON.stringify(arrivalReading("arrival-1", 8)) });
+    const dialog = await screen.findByRole("dialog", { name: "Destination reached" });
+    await user.click(within(dialog).getByRole("button", { name: "Continue monitoring" }));
+    expect(screen.queryByRole("dialog", { name: "Destination reached" })).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem("polaris_arrival_dismissed"))
+      .toContain("VAC-CHN-BLR-001");
+    first.unmount();
+
+    // Refresh post-arrival: the same telemetry must not re-open the
+    // blocking overlay.
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    socket = MockWebSocket.instances.filter((instance) =>
+      instance.url.includes("/ws/shipments/"),
+    ).at(-1);
+    socket.onmessage({ data: JSON.stringify(arrivalReading("arrival-2", 9)) });
+    // Once the reading is on screen, the arrival effect has run.
+    await screen.findByText("5.2°C");
+    expect(screen.queryByRole("dialog", { name: "Destination reached" })).not.toBeInTheDocument();
+
+    // A fresh Start clears the ledger: the next arrival celebrates again.
+    await user.click(screen.getByRole("button", { name: "Stop simulation" }));
+    await waitFor(() => expect(screen.getByText("Simulation stopped")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Start simulation" }));
+    await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());
+    socket.onmessage({ data: JSON.stringify(arrivalReading("arrival-3", 10)) });
+    await screen.findByRole("dialog", { name: "Destination reached" });
   });
 });

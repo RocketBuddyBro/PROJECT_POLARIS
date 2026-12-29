@@ -183,7 +183,10 @@ def test_engine_suggests_reroute_when_critical():
         },
     )
     assert assessment.overall_risk == "critical"
-    assert "reroute-options" in assessment.recommended_action
+    # Operator-facing copy: the reroute decision point is named without a
+    # raw endpoint URL on the dashboard.
+    assert "Reroute decision" in assessment.recommended_action
+    assert "/api/" not in assessment.recommended_action
     # Evidence citation is preserved alongside the reroute guidance.
     assert "[evidence:" in assessment.recommended_action
 
@@ -204,4 +207,4 @@ def test_engine_no_reroute_note_when_low_risk():
         },
     )
     assert assessment.overall_risk in ("low", "medium")
-    assert "reroute-options" not in assessment.recommended_action
+    assert "Reroute decision" not in assessment.recommended_action

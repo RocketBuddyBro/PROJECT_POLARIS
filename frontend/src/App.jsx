@@ -48,7 +48,10 @@ export default function App() {
         ["equipment_failure", "tamper_detected"].includes(String(alert.type || "")),
     );
   }, [dashboard.risk, dashboard.alerts]);
-  const shipmentServiceUnavailable = dashboard.error?.startsWith("Unable to load shipments:");
+  // Audit #4: only the initial shipment-list failure means the shipment
+  // service is down. Action failures (buttons/scenarios) surface as inline
+  // notices and must never flip the sidebar to "Service unavailable".
+  const shipmentServiceUnavailable = Boolean(dashboard.loadError);
   const monitoringLabel = dashboard.telemetryStatus === "connected"
     ? "Live monitoring"
     : dashboard.telemetryStatus === "connecting" || dashboard.telemetryStatus === "reconnecting"
@@ -85,8 +88,8 @@ export default function App() {
         </nav>
         <div className="sidebar-footer">
           <span className="sidebar-footer-label">LIVE DATA</span>
-          <strong>{dashboard.error ? "Service unavailable" : dashboard.shipments.length ? "Connected" : "Waiting for data"}</strong>
-          <p>{dashboard.error ? "Reconnect the shipment service to restore live operations." : "Shipment and telemetry updates appear here."}</p>
+          <strong>{dashboard.loadError ? "Service unavailable" : dashboard.shipments.length ? "Connected" : "Waiting for data"}</strong>
+          <p>{dashboard.loadError ? "Reconnect the shipment service to restore live operations." : "Shipment and telemetry updates appear here."}</p>
         </div>
       </aside>
 
@@ -131,10 +134,10 @@ export default function App() {
                 <strong>Shipment service unavailable</strong>
                 <p>Live shipment data and controls will return when the service reconnects.</p>
               </div>
-              <details><summary>Error details</summary><code>{dashboard.error}</code></details>
+              <details><summary>Error details</summary><code>{dashboard.loadError}</code></details>
             </div>
           )}
-          {dashboard.error && !shipmentServiceUnavailable && <div className="notice notice-error" role="alert">{dashboard.error}</div>}
+          {dashboard.error && <div className="notice notice-error" role="alert">{dashboard.error}</div>}
         {dashboard.notice && <div className="notice" role="status">{dashboard.notice}</div>}
 
           {dashboard.arrivalNotice?.shipmentId === dashboard.selectedId && (

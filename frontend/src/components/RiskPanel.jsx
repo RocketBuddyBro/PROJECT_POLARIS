@@ -32,11 +32,22 @@ export function RiskPanel({ risk, recommendations }) {
     <article className="panel risk-panel">
       <div className="panel-heading">
         <div><p className="eyebrow">DECISION SUPPORT</p><h2>Risk &amp; response</h2></div>
-        <span className={`risk-badge ${riskClass(risk?.level)}`}>{String(risk?.level || "UNKNOWN").toUpperCase()}</span>
+        {/* Audit #19: the badge escalates on the worst contributing factor
+            while the score is a weighted composite — the tooltip keeps the
+            two from reading as a contradiction on demo day. */}
+        <span
+          className={`risk-badge ${riskClass(risk?.level)}`}
+          title="The badge reflects the worst contributing factor; the score is the weighted composite of all domains."
+        >
+          {String(risk?.level || "UNKNOWN").toUpperCase()}
+        </span>
       </div>
       <div className="risk-score">
         <strong>{risk?.score ?? "--"}</strong><span>/ 100 risk score</span>
       </div>
+      <span className="muted-copy risk-scale-note">
+        Badge = worst factor · score = weighted composite
+      </span>
       <span className="data-origin">{risk?.source || "Awaiting risk service"}</span>
       <h3>Contributing factors</h3>
       {factors.length ? (

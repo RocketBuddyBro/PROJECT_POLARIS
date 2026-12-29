@@ -155,12 +155,11 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
-  // Intelligence endpoints are deliberately left unfulfilled to prove the
-  // dashboard degrades gracefully; abort them deterministically so the
-  // fallback assertions hold whether or not a backend happens to be running.
-  await page.route("**/api/shipments/*/risk", (route) => route.abort());
-  await page.route("**/api/shipments/*/recommendations", (route) => route.abort());
-  await page.route("**/api/environmental/**", (route) => route.abort());
+  // Audit #10: the idle-200 mocks above are the shipped contract and must
+  // actually serve — no abort overrides here. The network-failure fallback
+  // has its own test below, which re-registers aborts at test scope (the
+  // last registered route wins, so it shadows the idle mocks for that test
+  // only).
   await page.routeWebSocket("**/ws/shipments/**", (socket) => {
     sendShipmentReading = (reading) => socket.send(JSON.stringify({
       type: "sensor_update",
@@ -205,6 +204,12 @@ test("shows shipments and core controls", async ({ page }) => {
   await expect(page.getByText("local estimate", { exact: true })).toBeVisible();
   await expect(page.getByText("Continue monitoring; cargo is currently within its safe range.")).toBeVisible();
 
+  // The ambient mock reading above puts the dashboard in the "engine
+  // already running" state: under the unified run gating (audit #1/#7)
+  // Start is disabled until the run is stopped. Clear it deterministically
+  // (the 4.4°C reading proves telemetry has arrived), then run the flow.
+  await page.getByRole("button", { name: "Stop simulation" }).click();
+  await expect(page.getByText("Simulation stopped")).toBeVisible();
   await page.getByRole("button", { name: "Start simulation" }).click();
   await expect(page.getByText("Simulation started")).toBeVisible();
   await page.getByRole("button", { name: "Cooler failure" }).click();
@@ -226,6 +231,13 @@ test("fast-forwards the journey and confirms successful delivery", async ({ page
     .toHaveValue(shipment.shipment_id);
   await expect.poll(() => typeof sendShipmentReading).toBe("function");
 
+  // Wait for the ambient mock reading (4.4°C): it marks the engine as
+  // already running, so the unified gating (audit #7) holds Start off
+  // until a Stop clears it. Deterministic instead of racing the 100 ms
+  // mock timer.
+  await expect(page.getByText("4.4°C")).toBeVisible();
+  await page.getByRole("button", { name: "Stop simulation" }).click();
+  await expect(page.getByText("Simulation stopped")).toBeVisible();
   await page.getByRole("button", { name: "Start simulation" }).click();
   await expect(page.getByRole("button", { name: "Fast-forward to destination" })).toBeEnabled();
   await page.getByRole("button", { name: "Fast-forward to destination" }).click();
@@ -289,4 +301,22 @@ test("resets the demo through the confirmation step", async ({ page }) => {
   await page.getByRole("button", { name: "Reset demo" }).click();
   await page.getByRole("button", { name: "Confirm reset" }).click();
   await expect(page.getByText("Demo reset — 2 shipments seeded")).toBeVisible();
+});
+
+test("degrades to local estimates when the intelligence endpoints are unreachable", async ({ page }) => {
+  // Audit #10: network-failure fallback as a dedicated test. These aborts
+  // are registered after the beforeEach idle mocks, and Playwright gives
+  // precedence to the last registered route — so this test exercises the
+  // down-service path while the default suite keeps the idle-200 contract
+  // live.
+  await page.route("**/api/shipments/*/risk", (route) => route.abort());
+  await page.route("**/api/shipments/*/recommendations", (route) => route.abort());
+  await page.route("**/api/environmental/**", (route) => route.abort());
+  await page.goto("/");
+
+  // The dashboard stays usable and falls back to the local estimate.
+  await expect(page.getByRole("heading", { name: "Operations overview" })).toBeVisible();
+  await expect(page.getByText("FALLBACK", { exact: true })).toBeVisible();
+  await expect(page.getByText("local estimate", { exact: true })).toBeVisible();
+  await expect(page.getByText("Continue monitoring; cargo is currently within its safe range.")).toBeVisible();
 });

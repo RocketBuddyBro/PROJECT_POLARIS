@@ -53,6 +53,41 @@ function unwrapIntelligence(value) {
   return value && value.status === "idle" ? null : value;
 }
 
+// Arrival-dismissal ledger (audit #2): the celebration modal is recorded in
+// sessionStorage once per shipment so a page refresh after arrival never
+// re-traps the operator behind the full-screen overlay. Cleared on a fresh
+// Start and on demo reset. sessionStorage can throw in restricted
+// environments, so every access is guarded like the token storage.
+const ARRIVAL_DISMISSAL_KEY = "polaris_arrival_dismissed";
+
+function readArrivalDismissals() {
+  try {
+    const raw = window.sessionStorage.getItem(ARRIVAL_DISMISSAL_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeArrivalDismissals(map) {
+  try {
+    window.sessionStorage.setItem(ARRIVAL_DISMISSAL_KEY, JSON.stringify(map));
+  } catch {
+    // Best effort: the celebration may repeat after a refresh.
+  }
+}
+
+function clearArrivalDismissal(shipmentId) {
+  const dismissals = readArrivalDismissals();
+  if (dismissals[shipmentId] !== undefined) {
+    delete dismissals[shipmentId];
+    writeArrivalDismissals(dismissals);
+  }
+}
+
 function unwrapList(value) {
   if (Array.isArray(value)) return value;
   if (Array.isArray(value?.recommendations)) return value.recommendations;
@@ -94,6 +129,10 @@ export function useDashboard() {
   const [arrivalNotice, setArrivalNotice] = useState(null);
   const [journeySpeed, setJourneySpeed] = useState(1);
   const [notice, setNotice] = useState("");
+  // Load failures (initial shipment fetch) stay separate from action
+  // failures (buttons/scenarios) so a single bad click never makes the
+  // sidebar claim the shipment service is down (audit #4).
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [alertError, setAlertError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,6 +155,10 @@ export function useDashboard() {
   const [dataEpoch, setDataEpoch] = useState(0);
   const excursionStartedAt = useRef(null);
   const arrivalNotified = useRef(new Set());
+  const selectedIdRef = useRef(selectedId);
+  const speedDebounce = useRef(null);
+  const lastSentSpeed = useRef(1);
+  const intelligenceInFlight = useRef(false);
   const currentReading = readings.at(-1) || null;
   const shipment = useMemo(
     () => shipments.find((item) => item.shipment_id === selectedId),
@@ -131,7 +174,10 @@ export function useDashboard() {
       !wsTelemetrySeen ||
       !location ||
       !destination ||
-      arrivalNotified.current.has(selectedId)
+      arrivalNotified.current.has(selectedId) ||
+      // Already celebrated-and-dismissed in this session (audit #2): a
+      // refresh post-arrival must not re-open the blocking overlay.
+      readArrivalDismissals()[selectedId]
     ) return;
     if (distanceKm(location, destination) <= 0.05) {
       arrivalNotified.current.add(selectedId);
@@ -152,6 +198,47 @@ export function useDashboard() {
     });
   }, [selectedId]);
 
+  // Intelligence refresh (audit #8): risk/recommendations otherwise move on
+  // a 30 s poll, which lags behind live alerts by up to half a minute. A
+  // new alert over the alerts WebSocket means the assessment just changed,
+  // so pull it immediately instead of waiting for the timer.
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+  const refreshIntelligence = useCallback(async () => {
+    const id = selectedIdRef.current;
+    if (!id || intelligenceInFlight.current) return;
+    intelligenceInFlight.current = true;
+    try {
+      const [riskResult, recommendationResult, environmentalResult, rerouteResult, depotsResult] =
+        await Promise.allSettled([
+          requestJson(shipmentPath(id, "/risk")),
+          requestJson(shipmentPath(id, "/recommendations")),
+          requestJson(`/api/environmental/route/${encodeURIComponent(id)}`),
+          requestJson(shipmentPath(id, "/reroute-options?max_alternatives=2")),
+          requestJson(shipmentPath(id, "/nearby-depots")),
+        ]);
+      if (selectedIdRef.current !== id) return;
+      const riskValue =
+        riskResult.status === "fulfilled" ? unwrapIntelligence(riskResult.value) : null;
+      setRiskService(riskValue);
+      const recValue =
+        recommendationResult.status === "fulfilled" ? unwrapIntelligence(recommendationResult.value) : null;
+      setRecommendations(recValue === null ? null : unwrapList(recValue));
+      setEnvironmental(
+        environmentalResult.status === "fulfilled" ? environmentalResult.value : null,
+      );
+      setRerouteOptions(
+        rerouteResult.status === "fulfilled" ? rerouteResult.value : null,
+      );
+      setNearbyDepots(
+        depotsResult.status === "fulfilled" ? (depotsResult.value?.depots || []) : [],
+      );
+    } finally {
+      intelligenceInFlight.current = false;
+    }
+  }, []);
+
   const acceptAlert = useCallback((payload) => {
     if (payload?.type !== "new_alert" || !payload.data) return;
     if (payload.data.shipment_id !== selectedId) return;
@@ -159,7 +246,10 @@ export function useDashboard() {
       payload.data,
       ...current.filter((item) => item.alert_id !== payload.data.alert_id),
     ]);
-  }, [selectedId]);
+    // The alert is a fresh signal from the intelligence pipeline: refetch
+    // the assessment now rather than on the next 30 s tick (audit #8).
+    refreshIntelligence();
+  }, [selectedId, refreshIntelligence]);
 
   const telemetryStatus = useReconnectSocket(
     selectedId ? websocketUrl(`/ws/shipments/${encodeURIComponent(selectedId)}`) : "",
@@ -175,11 +265,17 @@ export function useDashboard() {
       .then((items) => {
         if (!active) return;
         setShipments(items);
-        setSelectedId((current) => current || items[0]?.shipment_id || "");
-        setError("");
+        // Default to the vaccine corridor when seeded (audit #23): the demo
+        // narrative and the e2e suite both centre on VAC-CHN-BLR-001; fall
+        // back to the first seeded shipment for other seed sets.
+        setSelectedId((current) => current
+          || items.find((item) => item.shipment_id === "VAC-CHN-BLR-001")?.shipment_id
+          || items[0]?.shipment_id
+          || "");
+        setLoadError("");
       })
       .catch((cause) => {
-        if (active) setError(`Unable to load shipments: ${cause.message}`);
+        if (active) setLoadError(`Unable to load shipments: ${cause.message}`);
       });
     return () => { active = false; };
   }, []);
@@ -275,31 +371,8 @@ export function useDashboard() {
         if (active) setAlertError("Unable to refresh alerts; the live stream may still update them.");
       }
     }, 12000);
-    const intelligenceTimer = window.setInterval(async () => {
-      const [riskResult, recommendationResult, environmentalResult, rerouteResult, depotsResult] = await Promise.allSettled([
-        requestJson(shipmentPath(selectedId, "/risk")),
-        requestJson(shipmentPath(selectedId, "/recommendations")),
-        requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
-        requestJson(shipmentPath(selectedId, "/reroute-options?max_alternatives=2")),
-        requestJson(shipmentPath(selectedId, "/nearby-depots")),
-      ]);
-      if (!active) return;
-      const riskValue =
-        riskResult.status === "fulfilled"
-          ? unwrapIntelligence(riskResult.value)
-          : null;
-      setRiskService(riskValue);
-      const recValue =
-        recommendationResult.status === "fulfilled"
-          ? unwrapIntelligence(recommendationResult.value)
-          : null;
-      setRecommendations(recValue === null ? null : unwrapList(recValue));
-      setEnvironmental(environmentalResult.status === "fulfilled" ? environmentalResult.value : null);
-      setRerouteOptions(rerouteResult.status === "fulfilled" ? rerouteResult.value : null);
-      // Depot distances re-sort as the truck moves (Emergency Divert).
-      setNearbyDepots(
-        depotsResult.status === "fulfilled" ? (depotsResult.value?.depots || []) : [],
-      );
+    const intelligenceTimer = window.setInterval(() => {
+      refreshIntelligence();
     }, 30000);
 
     return () => {
@@ -307,7 +380,7 @@ export function useDashboard() {
       window.clearInterval(alertsTimer);
       window.clearInterval(intelligenceTimer);
     };
-  }, [selectedId, dataEpoch]);
+  }, [selectedId, dataEpoch, refreshIntelligence]);
 
   // Offline-queue badge (Phase 4): poll alongside telemetry and clean up
   // on unmount / shipment switch. A transient failure keeps the last
@@ -482,6 +555,10 @@ export function useDashboard() {
     setReadings([]);
     arrivalNotified.current.delete(selectedId);
     setArrivalNotice(null);
+    // A new journey may excursion again (audit #11): the stale countdown
+    // origin from the previous run must not seed the next one.
+    excursionStartedAt.current = null;
+    clearArrivalDismissal(selectedId);
   };
   const fastForwardJourney = () => runSimulationAction(
     async () => {
@@ -498,14 +575,21 @@ export function useDashboard() {
     },
     "Demo journey fast-forwarded to destination",
   );
-  const stopSimulation = () => {
-    setDiversion(null);
-    setRouteOverride(null);
-    return runSimulationAction(
+  const stopSimulation = async () => {
+    const stopped = await runSimulationAction(
       () => requestJson(`/api/simulation/stop?shipment_id=${encodeURIComponent(selectedId)}`, { method: "POST" }),
       "Simulation stopped",
       false,
     );
+    if (!stopped) return;
+    // Only wipe the diverted/applied route overlays once the stop actually
+    // landed (audit #12): a failed stop must keep the truck's live geometry
+    // on screen.
+    setDiversion(null);
+    setRouteOverride(null);
+    // The engine stopped emitting: drop the telemetry witness so the
+    // unified running gate falls back to the explicit state.
+    setWsTelemetrySeen(false);
   };
   const triggerScenario = (scenarioId) => runSimulationAction(
     () => requestJson("/api/simulation/scenario", {
@@ -532,9 +616,16 @@ export function useDashboard() {
       setDiversion(result);
       setRouteOverride(null);
       const kilometres = Number(result?.distance_km);
+      // The stepper lists depots by straight-line distance from the live
+      // GPS (nearby-depots), while this leg is the resolved routing leg;
+      // qualify the metric so the two on-screen numbers never read as the
+      // same distance (audit #9).
+      const metric = result?.provenance?.source && result.provenance.source !== "fallback"
+        ? "road"
+        : "straight-line";
       setNotice(
         Number.isFinite(kilometres)
-          ? `Emergency divert — rerouted to ${result?.diverted_to} (${kilometres.toFixed(1)} km)`
+          ? `Emergency divert — rerouted to ${result?.diverted_to} (${kilometres.toFixed(1)} km ${metric})`
           : `Emergency divert — rerouted to ${result?.diverted_to}`,
       );
     } catch (cause) {
@@ -664,7 +755,13 @@ export function useDashboard() {
       try {
         const items = await requestJson("/api/shipments");
         setShipments(items);
-        setSelectedId(items[0]?.shipment_id || "");
+        // Same preference as the initial load (audit #23): the vaccine
+        // corridor first, then whatever the reseed produced.
+        setSelectedId(
+          items.find((item) => item.shipment_id === "VAC-CHN-BLR-001")?.shipment_id
+          || items[0]?.shipment_id
+          || "",
+        );
       } catch {
         // The reseeded list will be picked up by the next refresh; the
         // epoch bump already refetches the per-shipment data.
@@ -701,19 +798,44 @@ export function useDashboard() {
     }
   };
 
-  const dismissArrivalNotice = useCallback(() => setArrivalNotice(null), []);
+  const dismissArrivalNotice = useCallback(() => {
+    setArrivalNotice((current) => {
+      if (current) {
+        // Record the dismissal so a refresh post-arrival does not re-open
+        // the blocking overlay (audit #2).
+        writeArrivalDismissals({ ...readArrivalDismissals(), [current.shipmentId]: true });
+      }
+      return null;
+    });
+  }, []);
 
-  const updateJourneySpeed = useCallback(async (nextSpeed) => {
+  // Debounced speed commit (audit #5): dragging the slider fires an input
+  // event per pixel, which used to mean one POST per tick. Flush once the
+  // drag settles; revert the optimistic slider value if the commit fails
+  // (audit #14) so the UI never claims a speed the server never took.
+  const updateJourneySpeed = useCallback((nextSpeed) => {
     const clamped = Math.max(1, Math.min(1000, Math.round(Number(nextSpeed) || 1)));
     setJourneySpeed(clamped);
-    try {
-      await requestJson(`/api/simulation/speed?multiplier=${clamped}`, { method: "POST" });
-      setNotice(`Demo journey speed set to ${clamped}×`);
-    } catch (cause) {
-      recordAuthFailure(cause);
-      setError(authFailureText(cause));
-    }
+    if (speedDebounce.current) window.clearTimeout(speedDebounce.current);
+    speedDebounce.current = window.setTimeout(() => {
+      speedDebounce.current = null;
+      requestJson(`/api/simulation/speed?multiplier=${clamped}`, { method: "POST" })
+        .then(() => {
+          lastSentSpeed.current = clamped;
+          setNotice(`Demo journey speed set to ${clamped}×`);
+        })
+        .catch((cause) => {
+          recordAuthFailure(cause);
+          setJourneySpeed(lastSentSpeed.current);
+          setError(authFailureText(cause));
+        });
+    }, 250);
   }, [recordAuthFailure, authFailureText]);
+
+  // Drop a pending speed commit if the dashboard unmounts mid-drag.
+  useEffect(() => () => {
+    if (speedDebounce.current) window.clearTimeout(speedDebounce.current);
+  }, []);
 
   return {
     shipments,
@@ -739,6 +861,7 @@ export function useDashboard() {
     updateJourneySpeed,
     notice,
     error,
+    loadError,
     alertError,
     busy,
     simulationRunning,

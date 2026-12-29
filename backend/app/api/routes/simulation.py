@@ -172,12 +172,17 @@ async def trigger_scenario(
     if trigger.overrides:
         effects.update(trigger.overrides)
 
-    active_scenario = runtime.engine.apply_scenario(
-        shipment_id=trigger.shipment_id,
-        scenario_id=trigger.scenario_id,
-        duration=scenario["duration"],
-        effects=effects,
-    )
+    try:
+        active_scenario = runtime.engine.apply_scenario(
+            shipment_id=trigger.shipment_id,
+            scenario_id=trigger.scenario_id,
+            duration=scenario["duration"],
+            effects=effects,
+        )
+    except ValueError as exc:
+        # No live simulation to disrupt (scenario clicked before Start, or
+        # after Stop): report an honest 409 instead of leaking a 500.
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await runtime.broadcast_simulation_event(
         {
             "timestamp": active_scenario.start_time.isoformat(),

@@ -51,8 +51,18 @@ function CrackerCelebration({ burstKey }) {
 export function AuditCard({ status, busy, onVerify }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [burstKey, setBurstKey] = useState(0);
-  const state = !status ? "UNVERIFIED" : status.valid ? "VALID" : "BROKEN";
-  const stateClass = !status ? "audit-unknown" : status.valid ? "audit-valid" : "audit-broken";
+  // Audit #13: a verification that could not be FETCHED is not a broken
+  // chain. Render a neutral UNAVAILABLE (unknown styling) instead of red
+  // BROKEN optics on a network blip; the dialog body already words it as
+  // "Verification unavailable".
+  const state = !status
+    ? "UNVERIFIED"
+    : status.unavailable
+      ? "UNAVAILABLE"
+      : status.valid ? "VALID" : "BROKEN";
+  const stateClass = !status || status.unavailable
+    ? "audit-unknown"
+    : status.valid ? "audit-valid" : "audit-broken";
   const isVerified = !busy && status?.valid && !status.unavailable;
 
   const verify = () => {
