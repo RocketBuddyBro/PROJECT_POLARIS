@@ -36,6 +36,16 @@ export default function App() {
     setRoutePreviewIndex(null);
   }, [dashboard.selectedId]);
 
+  // Residual R1: allow Escape anywhere on the page to dismiss the arrival modal.
+  useEffect(() => {
+    if (dashboard.arrivalNotice?.shipmentId !== dashboard.selectedId) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") dashboard.dismissArrivalNotice();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dashboard.arrivalNotice, dashboard.selectedId, dashboard.dismissArrivalNotice]);
+
   // Plan B (Patch #7): the divert button highlights itself automatically
   // when risk is high/critical or an equipment-failure / tamper alert is
   // still open — no external trigger involved.
@@ -141,7 +151,15 @@ export default function App() {
         {dashboard.notice && <div className="notice" role="status">{dashboard.notice}</div>}
 
           {dashboard.arrivalNotice?.shipmentId === dashboard.selectedId && (
-            <div className="status-overlay">
+            <div
+              className="status-overlay"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) dashboard.dismissArrivalNotice();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") dashboard.dismissArrivalNotice();
+              }}
+            >
               <div className="audit-cracker-stage" aria-hidden="true">
                 {[
                   { id: "left", className: "cracker-burst cracker-burst-left" },
@@ -181,12 +199,32 @@ export default function App() {
                   Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong> has
                   {dashboard.arrivalNotice.kind === "depot" ? "has reached " : "successfully reached "}{dashboard.arrivalNotice.destination}.
                 </p>
+<<<<<<< HEAD
                 <button
                   className="button button-primary"
                   onClick={dashboard.dismissArrivalNotice}
                 >
                   {dashboard.arrivalNotice.kind === "depot" ? "Continue journey" : "Continue monitoring"}
                 </button>
+=======
+                <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: "wrap" }}>
+                  <button
+                    className="button button-primary"
+                    onClick={dashboard.dismissArrivalNotice}
+                  >
+                    Continue monitoring
+                  </button>
+                  <button
+                    className="button button-subtle"
+                    onClick={() => {
+                      dashboard.dismissArrivalNotice();
+                      dashboard.startSimulation();
+                    }}
+                  >
+                    Start new run
+                  </button>
+                </div>
+>>>>>>> eec65343c2de99d5ce4377f715f2ae043d42c290fd53349d919fb3e92cbbe791
               </section>
             </div>
           )}
@@ -216,6 +254,7 @@ export default function App() {
           divertOptions={dashboard.nearbyDepots}
           routeOptions={dashboard.routeOptions}
           onRoutePreviewChange={setRoutePreviewIndex}
+          resetEpoch={dashboard.dataEpoch}
         />
 
         <JourneyProgress

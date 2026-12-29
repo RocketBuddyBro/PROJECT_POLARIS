@@ -30,6 +30,40 @@ async def list_scenarios():
     return [Scenario(**s) for s in _available_scenarios]
 
 
+@router.get("/simulation/status")
+async def get_simulation_status(shipment_id: str, request: Request):
+    """Report live simulation status for a shipment.
+
+    Read-only snapshot so the dashboard can stay accurate across page
+    reloads, shipment switches during signal_loss (when WebSocket frames
+    are muted), and external demo resets.
+    """
+    runtime = request.app.state.runtime
+    shipment = runtime.get_shipment(shipment_id)
+    if not shipment:
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    state = runtime.engine.get_simulation(shipment_id)
+    if state is None:
+        return {
+            "shipment_id": shipment_id,
+            "running": False,
+            "speed_multiplier": runtime.engine.speed_multiplier,
+            "signal_loss_active": False,
+            "route_progress": 0.0,
+            "diverted": False,
+        }
+
+    return {
+        "shipment_id": shipment_id,
+        "running": True,
+        "speed_multiplier": runtime.engine.speed_multiplier,
+        "signal_loss_active": bool(getattr(state, "signal_loss", False)),
+        "route_progress": float(getattr(state, "route_progress", 0.0) or 0.0),
+        "diverted": bool(getattr(state, "diversion", None)),
+    }
+
+
 @router.post("/simulation/start")
 async def start_simulation(
     shipment_id: str,

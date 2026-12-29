@@ -344,7 +344,10 @@ class RuntimeState:
         ambient = self._ambient_temp(reading.shipment_id)
         previous = history[-1] if history else None
         physics_result = self.physics_validator.validate_reading(
-            reading, previous, ambient_temp=ambient
+            reading,
+            previous,
+            ambient_temp=ambient,
+            speed_multiplier=float(getattr(self.engine, "speed_multiplier", 1.0) or 1.0),
         )
         anomaly_result = self.intelligence_engine.anomaly_detector.detect_anomalies(
             current_reading=reading,

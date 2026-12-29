@@ -889,6 +889,66 @@ describe("POLARIS dashboard", () => {
     expect(await screen.findByText("nope (500)")).toBeInTheDocument();
   });
 
+  it("returns the speed slider to 1× on demo reset and re-arms a fresh commit", async () => {
+    // QA #3: the reseed puts the engine back at 1× — the slider must not
+    // keep claiming the pre-reset multiplier, and a new choice after the
+    // reset must still reach the server.
+    globalThis.fetch = createFetchMock({
+      "/api/simulation/speed": { status: "ok" },
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    const speedPosts = () => globalThis.fetch.mock.calls
+      .filter(([url]) => url.includes("/api/simulation/speed"));
+    let slider = screen.getByRole("slider", { name: "Demo journey speed" });
+
+    // Commit 6× first so the desync precondition exists.
+    fireEvent.change(slider, { target: { value: "6" } });
+    await waitFor(() => expect(speedPosts()).toHaveLength(1), { timeout: 2000 });
+    expect(slider.value).toBe("6");
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Reset demo" }));
+    await user.click(screen.getByRole("button", { name: "Confirm reset" }));
+    expect(await screen.findByText("Demo reset — 2 shipments seeded")).toBeInTheDocument();
+
+    // The slider mirrors the reseeded engine...
+    slider = screen.getByRole("slider", { name: "Demo journey speed" });
+    expect(slider.value).toBe("1");
+    // ...and a new non-1× choice fires a fresh POST.
+    fireEvent.change(slider, { target: { value: "5" } });
+    await waitFor(() => expect(speedPosts()).toHaveLength(2), { timeout: 2000 });
+    expect(speedPosts()[1][0]).toContain("multiplier=5");
+  });
+
+  it("cancels a pending debounced speed commit when reset lands mid-drag", async () => {
+    // QA #3: a slider POST queued moments before the reset must not fire
+    // afterwards and re-accelerate the freshly reseeded engine.
+    globalThis.fetch = createFetchMock({
+      "/api/simulation/speed": { status: "ok" },
+    });
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    const speedPosts = () => globalThis.fetch.mock.calls
+      .filter(([url]) => url.includes("/api/simulation/speed"));
+    const slider = screen.getByRole("slider", { name: "Demo journey speed" });
+
+    // Drag, then reset within the 250 ms debounce window (synchronous
+    // clicks keep the reset handler ahead of the queued timer).
+    fireEvent.change(slider, { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset demo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reset" }));
+    expect(await screen.findByText("Demo reset — 2 shipments seeded")).toBeInTheDocument();
+
+    // Past the debounce window: no speed POST may have landed, and the
+    // slider sits at the reseeded 1×.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(speedPosts()).toHaveLength(0);
+    expect(screen.getByRole("slider", { name: "Demo journey speed" }).value).toBe("1");
+  });
+
   it("refetches risk immediately when a live alert arrives", async () => {
     // Audit #8: a new alert means the assessment just changed — pull it
     // now instead of waiting for the 30 s poll.

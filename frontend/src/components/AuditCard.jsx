@@ -19,6 +19,13 @@ const CRACKER_BURSTS = [
 
 const PARTICLE_COUNT = 16;
 
+// The checked-count drives the noun: "1 entry checked" vs "2 entries
+// checked".
+function entriesCheckedLabel(count) {
+  const total = count ?? 0;
+  return `${total} ${total === 1 ? "entry" : "entries"} checked`;
+}
+
 function CrackerCelebration({ burstKey }) {
   return (
     <div key={burstKey} className="audit-cracker-stage" aria-hidden="true">
@@ -83,7 +90,7 @@ export function AuditCard({ status, busy, onVerify }) {
             ? "Verification has not been run."
             : status.unavailable
               ? status.reason
-              : `${status.entries_checked ?? 0} entries checked${status.reason ? ` · ${status.reason}` : ""}`}
+              : `${entriesCheckedLabel(status.entries_checked)}${status.reason ? ` · ${status.reason}` : ""}`}
         </p>
         <button className="button button-subtle" onClick={verify} disabled={busy}>
           {busy ? "Verifying…" : "Verify audit chain"}
@@ -115,7 +122,7 @@ export function AuditCard({ status, busy, onVerify }) {
                   ? "Verification has not been run."
                   : status.unavailable
                     ? `Verification unavailable: ${status.reason}`
-                    : `${status.entries_checked ?? 0} entries checked. ${
+                    : `${entriesCheckedLabel(status.entries_checked)}. ${
                         status.valid
                           ? "The audit chain is intact."
                           : `Integrity check failed${status.reason ? `: ${status.reason}` : "."}`

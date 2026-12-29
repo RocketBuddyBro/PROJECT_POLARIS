@@ -569,6 +569,37 @@ class SimulationEngine:
                     cumulative[index + 1] - cumulative[index]
                 )
         merged = polyline["points"][: segment + 1] + [(truck_lat, truck_lon)]
+        # If leg_points is a full origin->destination alternative polyline
+        # (starting far behind the mid-route truck), slice off its prefix up
+        # to the point nearest the truck so the truck never drives backwards
+        # to the origin before joining the selected highway.
+        if len(leg_points) > 2:
+            start_dist_km = haversine_km(
+                truck_location, Location(lat=leg_points[0][0], lon=leg_points[0][1])
+            )
+            if start_dist_km > 5.0:
+                nearest_idx = min(
+                    range(len(leg_points)),
+                    key=lambda idx: haversine_km(
+                        truck_location,
+                        Location(lat=leg_points[idx][0], lon=leg_points[idx][1]),
+                    ),
+                )
+                join_lat, join_lon = leg_points[nearest_idx]
+                join_dist_km = haversine_km(
+                    truck_location, Location(lat=join_lat, lon=join_lon)
+                )
+                connector: List[Tuple[float, float]] = []
+                if join_dist_km > 2.0 and self._routing_client is not None:
+                    try:
+                        conn_res = await self._routing_client.calculate_route(
+                            truck_location, Location(lat=join_lat, lon=join_lon)
+                        )
+                        conn_coords = ((conn_res or {}).get("data") or {}).get("coordinates")
+                        connector = self._points_from_geojson(conn_coords)
+                    except Exception:
+                        connector = []
+                leg_points = connector + leg_points[nearest_idx:]
         for point in leg_points:
             if merged and merged[-1] == point:
                 continue

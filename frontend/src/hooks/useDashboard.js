@@ -341,6 +341,16 @@ export function useDashboard() {
     return () => { active = false; };
   }, []);
 
+  const prevSelectedIdRef = useRef("");
+  useEffect(() => {
+    if (!selectedId) return;
+    if (prevSelectedIdRef.current && prevSelectedIdRef.current !== selectedId) {
+      setArrivalNotice(null);
+      setNotice("");
+    }
+    prevSelectedIdRef.current = selectedId;
+  }, [selectedId]);
+
   useEffect(() => {
     if (!selectedId) return undefined;
     let active = true;
@@ -369,8 +379,18 @@ export function useDashboard() {
         requestJson(`/api/environmental/route/${encodeURIComponent(selectedId)}`),
         requestJson(shipmentPath(selectedId, "/reroute-options?max_alternatives=2")),
         requestJson(shipmentPath(selectedId, "/nearby-depots")),
+        requestJson(`/api/simulation/status?shipment_id=${encodeURIComponent(selectedId)}`),
       ]);
       if (!active) return;
+      if (results[7].status === "fulfilled" && results[7].value) {
+        const status = results[7].value;
+        setSimulationRunning(Boolean(status.running));
+        if (Number.isFinite(Number(status.speed_multiplier))) {
+          const serverSpeed = Math.max(1, Math.min(1000, Math.round(Number(status.speed_multiplier))));
+          setJourneySpeed(serverSpeed);
+          lastSentSpeed.current = serverSpeed;
+        }
+      }
       if (results[0].status === "fulfilled") {
         const history = results[0].value?.readings || [];
         setReadings(sortReadings(history));
@@ -410,7 +430,7 @@ export function useDashboard() {
     }, 12000);
     const intelligenceTimer = window.setInterval(() => {
       refreshIntelligence();
-    }, 30000);
+    }, 8000);
 
     return () => {
       active = false;
@@ -432,6 +452,22 @@ export function useDashboard() {
         if (active) setQueueStatus(status);
       } catch {
         // Keep the last known status; the badge simply holds.
+      }
+      try {
+        const simStatus = await requestJson(`/api/simulation/status?shipment_id=${encodeURIComponent(selectedId)}`);
+        if (active && simStatus && typeof simStatus.running === "boolean") {
+          setSimulationRunning(simStatus.running);
+          if (!simStatus.running) setWsTelemetrySeen(false);
+          if (!speedDebounce.current && Number.isFinite(Number(simStatus.speed_multiplier))) {
+            const serverSpeed = Math.max(1, Math.min(1000, Math.round(Number(simStatus.speed_multiplier))));
+            if (serverSpeed !== lastSentSpeed.current) {
+              setJourneySpeed(serverSpeed);
+              lastSentSpeed.current = serverSpeed;
+            }
+          }
+        }
+      } catch {
+        // Keep the last known simulation state on transient error.
       }
     };
     loadQueueStatus();
@@ -799,6 +835,15 @@ export function useDashboard() {
       const result = await performReset();
       arrivalNotified.current.clear();
       setArrivalNotice(null);
+      // The reseed puts the engine back at 1×: mirror that in the slider
+      // and cancel any debounced commit still pending, so a delayed speed
+      // POST can never re-accelerate the freshly reset engine.
+      if (speedDebounce.current) {
+        window.clearTimeout(speedDebounce.current);
+        speedDebounce.current = null;
+      }
+      setJourneySpeed(1);
+      lastSentSpeed.current = 1;
       const seeded = Number(result?.shipments_seeded);
       setNotice(Number.isFinite(seeded)
         ? `Demo reset — ${seeded} shipments seeded`
@@ -943,5 +988,6 @@ export function useDashboard() {
     logout,
     resetBusy,
     resetDemo,
+    dataEpoch,
   };
 }

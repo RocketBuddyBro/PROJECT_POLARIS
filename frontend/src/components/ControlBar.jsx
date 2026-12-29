@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 const scenarios = [
   ["compressor_failure", "Cooler failure"],
@@ -63,12 +63,20 @@ export function ControlBar({
   divertOptions = [],
   routeOptions = [],
   onRoutePreviewChange,
+  resetEpoch = 0,
 }) {
   // Two-step confirmation so the destructive reset is never one stray click.
   const [confirming, setConfirming] = useState(false);
   // Stepper cursors: index into the divert choices / route options.
   const [divertIndex, setDivertIndex] = useState(0);
   const [routeIdx, setRouteIdx] = useState(0);
+
+  // Reset stepper cursors on shipment switch or demo reset so a stale
+  // "Original destination" / "Alt 1" selection never survives reset.
+  useEffect(() => {
+    setDivertIndex(0);
+    setRouteIdx(0);
+  }, [selectedId, resetEpoch]);
   const resetDisabled = busy || resetBusy;
   // Unified "is the backend simulating this shipment" truth (audit #1/#7):
   // the explicit start/stop state OR live telemetry observed for the
@@ -83,7 +91,7 @@ export function ControlBar({
   const divertIdx = Math.min(Math.max(divertIndex, 0), divertChoices.length - 1);
   const selectedDivert = divertChoices[divertIdx];
   const atOriginal = !selectedDivert?.name;
-  const divertControlsDisabled = !selectedId || !live || divertBusy;
+  const divertControlsDisabled = !selectedId || !live || divertBusy || (atOriginal && !diversionActive);
 
   // Re-route choices: Route 1 (Primary) + OSRM alternatives.
   const routeIdxClamped = Math.min(

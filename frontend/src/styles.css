@@ -286,9 +286,9 @@ body {
 }
 
 .notice {
-  color: #285d70;
-  background: #f1f8fa;
-  border-color: #d1e5eb;
+  color: var(--ui-text, #285d70);
+  background: var(--ui-surface, var(--ui-panel, #f1f8fa));
+  border-color: var(--ui-border, #d1e5eb);
 }
 
 .notice-error, .inline-error {
@@ -534,7 +534,7 @@ body {
 }
 
 .factor-list, .recommendation-list {
-  color: #3b5063;
+  color: var(--ui-muted, var(--ui-text, #3b5063));
 }
 
 .recommendation-list li {
