@@ -446,13 +446,15 @@ class SimulationEngine:
             return
         state = self.simulations.get(shipment_id)
         original_polyline = self._polylines.get(shipment_id)
-        if state is None or original_polyline is None:
+        original_route = self.routes.get(shipment_id)
+        if state is None or original_polyline is None or original_route is None:
             return
         self._primed_ids.add(shipment_id)
 
-        route = self.routes.get(shipment_id) or []
+        route = original_route
         if len(route) < 2:
             return
+        route_snapshot = tuple((point.lat, point.lon) for point in route)
         origin, destination = route[0], route[-1]
         try:
             result = await self._routing_client.calculate_route(origin, destination)
@@ -468,6 +470,9 @@ class SimulationEngine:
             if (
                 self.simulations.get(shipment_id) is not state
                 or self._polylines.get(shipment_id) is not original_polyline
+                or self.routes.get(shipment_id) is not original_route
+                or tuple((point.lat, point.lon) for point in original_route)
+                != route_snapshot
                 or state.route_progress != 0.0
                 or state.diversion is not None
             ):
@@ -868,6 +873,7 @@ class SimulationEngine:
                         "shipment_id": shipment_id,
                         "route_progress": state.route_progress,
                         "location": state.location.model_dump(mode="json") if state.location else None,
+                        "door_state": state.door_state.value,
                         "timestamp": datetime.utcnow().isoformat(),
                     }
                     for callback in self._simulation_event_callbacks:

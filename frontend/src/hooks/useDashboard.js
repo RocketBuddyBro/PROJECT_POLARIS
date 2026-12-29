@@ -118,6 +118,11 @@ export function useDashboard() {
   // override the map's drawn route. Cleared on shipment switch, start,
   // stop, and demo reset.
   const [diversion, setDiversion] = useState(null);
+  // Depot-checkpoint rule (hazard beacons): once the truck has reached its
+  // diversion depot the cargo is safe — the refrigeration-failure sign stays
+  // off for the rest of the journey. Cleared on a fresh start, demo reset,
+  // or shipment switch.
+  const [depotReached, setDepotReached] = useState(false);
   // Emergency Divert / Re-route (Patch #7 extension): corridor depots
   // sorted nearest → farthest from the truck's live position, and the
   // latest applied Re-route/Restore response (overrides the drawn route
@@ -220,6 +225,7 @@ export function useDashboard() {
 
   const acceptDepotReached = useCallback((data) => {
     if (data?.shipment_id !== selectedId) return;
+    setDepotReached(true);
     setArrivalNotice({
       shipmentId: selectedId,
       destination: data.depot_name || "the cold depot",
@@ -242,6 +248,7 @@ export function useDashboard() {
         route_updated_at: data.timestamp,
         location: data.location,
         route_progress: data.route_progress,
+        ...(data.door_state ? { door_state: data.door_state } : {}),
       };
       return latest
         ? sortReadings([...current.slice(0, -1), progressReading])
@@ -378,6 +385,7 @@ export function useDashboard() {
     if (prevSelectedIdRef.current && prevSelectedIdRef.current !== selectedId) {
       setArrivalNotice(null);
       setNotice("");
+      setDepotReached(false);
     }
     prevSelectedIdRef.current = selectedId;
   }, [selectedId]);
@@ -654,6 +662,7 @@ export function useDashboard() {
     // diversion override must not survive into the new run.
     setDiversion(null);
     setRouteOverride(null);
+    setDepotReached(false);
     // A fresh run starts at the origin. Drop the completed run's history so
     // the progress bar and map immediately reflect the new journey.
     setReadings([]);
@@ -878,6 +887,7 @@ export function useDashboard() {
       const result = await performReset();
       arrivalNotified.current.clear();
       setArrivalNotice(null);
+      setDepotReached(false);
       // The reseed puts the engine back at 1×: mirror that in the slider
       // and cancel any debounced commit still pending, so a delayed speed
       // POST can never re-accelerate the freshly reset engine.
@@ -1002,6 +1012,7 @@ export function useDashboard() {
     rerouteOptions,
     routeOptions,
     diversion,
+    depotReached,
     nearbyDepots,
     routeOverride,
     auditStatus,

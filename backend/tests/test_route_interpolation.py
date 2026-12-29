@@ -411,3 +411,68 @@ def test_physical_distance_per_tick_stays_constant_after_diversion(
         state.route_progress - progress_before
     ) * diverted_polyline["total_km"]
     assert distance_after_diversion == pytest.approx(expected_distance_km)
+
+
+def test_stale_initial_geometry_does_not_replace_route_after_progress_advances():
+    async def drive():
+        client = BlockingRoutingClient(live_result())
+        engine = SimulationEngine(
+            ThermalModel(), update_interval=0.05, routing_client=client
+        )
+        shipment = make_shipment()
+        engine.start_simulation(shipment)
+        sid = shipment.shipment_id
+        pending_prime = asyncio.create_task(engine.prime_route_geometry(sid))
+        try:
+            await asyncio.wait_for(client.started.wait(), timeout=2.0)
+
+            state = engine.get_simulation(sid)
+            original_polyline = engine._polylines[sid]
+            engine._update_simulation(state)
+            advanced_progress = state.route_progress
+            advanced_location = state.location
+        finally:
+            client.release.set()
+            await asyncio.wait_for(pending_prime, timeout=2.0)
+
+        assert engine.get_simulation(sid) is state
+        assert advanced_progress > 0.0
+        assert state.route_progress == advanced_progress
+        assert state.location == advanced_location
+        assert engine._polylines[sid] is original_polyline
+
+    asyncio.run(drive())
+
+
+def test_stale_initial_geometry_does_not_replace_in_place_changed_route_points():
+    async def drive():
+        client = BlockingRoutingClient(live_result())
+        engine = SimulationEngine(
+            ThermalModel(), update_interval=0.05, routing_client=client
+        )
+        shipment = make_shipment()
+        engine.start_simulation(shipment)
+        sid = shipment.shipment_id
+        pending_prime = asyncio.create_task(engine.prime_route_geometry(sid))
+        try:
+            await asyncio.wait_for(client.started.wait(), timeout=2.0)
+
+            state = engine.get_simulation(sid)
+            original_route = engine.routes[sid]
+            original_origin = original_route[0]
+            original_polyline = engine._polylines[sid]
+            original_points = tuple(original_polyline["points"])
+            original_origin.lat += 0.1
+            changed_latitude = original_origin.lat
+        finally:
+            client.release.set()
+            await asyncio.wait_for(pending_prime, timeout=2.0)
+
+        assert engine.get_simulation(sid) is state
+        assert engine.routes[sid] is original_route
+        assert original_route[0] is original_origin
+        assert original_origin.lat == changed_latitude
+        assert engine._polylines[sid] is original_polyline
+        assert tuple(original_polyline["points"]) == original_points
+
+    asyncio.run(drive())

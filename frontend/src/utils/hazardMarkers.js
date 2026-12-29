@@ -1,7 +1,11 @@
-// In-map hazard markers (Patch #4): derived purely from live backend
-// alerts and state — there is no external trigger. One marker per hazard
-// class so repeated alerts never flood the map; the newest alert of a
-// class wins (the alerts API returns newest first).
+// In-map hazard markers: derived purely from live backend alerts and state
+// — there is no external trigger. One marker per hazard class so repeated
+// alerts never flood the map; the newest alert of a class wins (the alerts
+// API returns newest first).
+//
+// Alert markers stay at their recorded incident locations. Visible beacons
+// cycle on and off while an issue persists; depot arrival suppresses the
+// refrigeration-failure sign.
 
 const HAZARD_CLASSES = {
   equipment_failure: {
@@ -27,6 +31,11 @@ const HAZARD_CLASSES = {
 };
 
 const HAZARD_LIMIT = 6;
+
+// Beacon cadence: the sign shows for 5 s, then a 5 s cooldown before it can
+// reappear while the issue persists.
+export const HAZARD_VISIBLE_MS = 5000;
+export const HAZARD_COOLDOWN_MS = 5000;
 
 function formatTimestamp(value) {
   if (!value) return "";
@@ -84,17 +93,42 @@ function evidenceLines(alert) {
 }
 
 /**
+ * Beacon phase for one hazard sign: visible for HAZARD_VISIBLE_MS measured
+ * from `firstSeenMs`, then hidden for the cooldown, then repeating for as
+ * long as the issue persists. `cycleIndex` increments on every reappearance.
+ */
+export function hazardCycle(firstSeenMs, nowMs) {
+  const elapsed = Math.max(0, Number(nowMs || 0) - Number(firstSeenMs || 0));
+  const cycleMs = HAZARD_VISIBLE_MS + HAZARD_COOLDOWN_MS;
+  const cycleIndex = Math.floor(elapsed / cycleMs);
+  const phase = elapsed - cycleIndex * cycleMs;
+  return { visible: phase < HAZARD_VISIBLE_MS, cycleIndex };
+}
+
+/**
  * Derives hazard markers from live dashboard state.
  *
  * @param {Object}   input
  * @param {Array}    input.alerts       Alert list (newest first, as served).
  * @param {Object}   input.reading      Latest reading (queue-only marker anchor).
  * @param {Object}   input.queueStatus  Queue status (signal-loss source).
+ * @param {number}   [input.now]        Current epoch ms (beacon phase).
+ * @param {boolean}  [input.depotReached] Truck reached its diversion depot.
+ * @param {Object}   [input.firstSeen]  hazardId → first-seen epoch ms map.
  * @param {number}   [input.limit]      Maximum markers to return.
  * @returns {Array} Markers: { id, kind, title, icon, severity, timestamp,
- *   status: "ACTIVE"|"ACKNOWLEDGED", evidenceLines, position: {lat, lon} }.
+ *   status: "ACTIVE"|"ACKNOWLEDGED", evidenceLines, cycleIndex,
+ *   position: {lat, lon} }.
  */
-export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZARD_LIMIT }) {
+export function deriveHazardMarkers({
+  alerts,
+  reading,
+  queueStatus,
+  now = Date.now(),
+  depotReached = false,
+  firstSeen = {},
+  limit = HAZARD_LIMIT,
+}) {
   const markers = [];
   const seen = new Set();
   const list = Array.isArray(alerts) ? alerts : [];
@@ -110,6 +144,9 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
   for (const alert of list) {
     const hazard = HAZARD_CLASSES[String(alert?.type || "")];
     if (!hazard || seen.has(hazard.id)) continue;
+    // Depot rule: once the truck has reached the diversion depot the cargo
+    // is safe — the refrigeration sign stays off for the rest of the journey.
+    if (hazard.id === "refrigeration_failure" && depotReached) continue;
     seen.add(hazard.id);
     const position = normalizePosition(alert.incident_location);
     if (!position) continue;
@@ -126,8 +163,8 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
     });
   }
 
-  // Signal loss: the live queue status is the source of truth; an offline
-  // alert covers the case where queue status has not loaded yet.
+  // The queue-status-only marker has no incident location, so it uses the
+  // latest reading location.
   const signalLoss = Boolean(queueStatus?.signal_loss_active);
   if (signalLoss && !markers.some((marker) => marker.id === "dead_zone")) {
     const queued = Number(queueStatus?.queued_count) || 0;
@@ -148,8 +185,9 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
     });
   }
 
-  // Alert markers use their incident coordinates. The queue-only marker has
-  // no incident record, so it uses the last known truck position.
+  // Keep beacon timing independent of geography: alert positions always
+  // come from their own incident record, and queue status uses the last
+  // known truck position.
   return markers
     .filter(
       (marker) =>
@@ -157,5 +195,12 @@ export function deriveHazardMarkers({ alerts, reading, queueStatus, limit = HAZA
         Number.isFinite(marker.position.lat) &&
         Number.isFinite(marker.position.lon),
     )
+    .map((marker) => {
+      const seenAt = Number.isFinite(Number(firstSeen?.[marker.id]))
+        ? Number(firstSeen[marker.id])
+        : Number(now);
+      const { cycleIndex } = hazardCycle(seenAt, now);
+      return { ...marker, cycleIndex };
+    })
     .slice(0, limit);
 }
