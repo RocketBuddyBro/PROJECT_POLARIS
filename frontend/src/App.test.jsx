@@ -458,9 +458,21 @@ describe("POLARIS dashboard", () => {
       }),
     });
 
-    expect(await screen.findByText("Temperature exceeded the safe range.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Acknowledge" }));
-    expect(await screen.findByText("ACKNOWLEDGED")).toBeInTheDocument();
+    // The hazard map popup also surfaces the alert message as an evidence
+    // line and mirrors the acknowledged status, so scope the assertions to
+    // the alert panel itself.
+    const alertPanel = screen
+      .getByRole("heading", { name: "Live alerts" })
+      .closest("article");
+    expect(
+      await within(alertPanel).findByText("Temperature exceeded the safe range."),
+    ).toBeInTheDocument();
+    await user.click(
+      within(alertPanel).getByRole("button", { name: "Acknowledge" }),
+    );
+    expect(
+      await within(alertPanel).findByText("ACKNOWLEDGED"),
+    ).toBeInTheDocument();
   });
 
   it("flags a physically impossible reading despite a valid HMAC", () => {

@@ -1,7 +1,7 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
-import { deriveHazardMarkers } from "../utils/hazardMarkers";
+import { deriveHazardMarkers, hazardCycle } from "../utils/hazardMarkers";
 
 const truckIcon = L.divIcon({
   className: "truck-marker",
@@ -71,7 +71,7 @@ export function formatDelta(value, unit) {
   return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} ${unit}`;
 }
 
-export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute, alerts, queueStatus, diversion, routeOverride, previewedAlternativeIndex = null }) {
+export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute, alerts, queueStatus, diversion, routeOverride, previewedAlternativeIndex = null, depotReached = false }) {
   const waypointRoute = shipment?.route?.length
     ? shipment.route
     : shipment
@@ -147,11 +147,43 @@ export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute,
     ? String(reroute.provenance.source).toLowerCase()
     : null;
 
-  // Patch #4: hazard markers derived purely from live alerts/state.
-  const hazards = useMemo(
-    () => deriveHazardMarkers({ alerts, reading, queueStatus }),
-    [alerts, reading, queueStatus],
-  );
+  // Hazard beacons (Patch #4, reworked): signs never travel with the truck.
+  // Each sign shows for HAZARD_VISIBLE_MS, cools down for 5 s, then reappears
+  // at a fresh random spot on the drawn route while the issue persists. The
+  // 1 s clock drives the show/hide phase; the first-seen registry anchors
+  // each hazard class's cycle and resets when the selected shipment changes.
+  const [mapNow, setMapNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setMapNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const hazardFirstSeen = useRef({});
+  const hazardShipmentId = useRef(null);
+  if (hazardShipmentId.current !== (shipment?.shipment_id || null)) {
+    hazardShipmentId.current = shipment?.shipment_id || null;
+    hazardFirstSeen.current = {};
+  }
+  const hazards = useMemo(() => {
+    const derived = deriveHazardMarkers({
+      alerts,
+      reading,
+      queueStatus,
+      now: mapNow,
+      depotReached,
+      routePositions: currentPositions,
+      firstSeen: hazardFirstSeen.current,
+    });
+    const firstSeen = hazardFirstSeen.current;
+    for (const hazard of derived) {
+      if (firstSeen[hazard.id] === undefined) firstSeen[hazard.id] = mapNow;
+    }
+    return derived.filter((hazard) => {
+      const seenAt = Number.isFinite(Number(firstSeen[hazard.id]))
+        ? Number(firstSeen[hazard.id])
+        : mapNow;
+      return hazardCycle(seenAt, mapNow).visible;
+    });
+  }, [alerts, reading, queueStatus, mapNow, depotReached, currentPositions]);
 
   const depotCoords = diversion?.target_coords;
   const finiteCoord = (value) => {

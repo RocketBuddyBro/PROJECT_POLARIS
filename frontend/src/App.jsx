@@ -272,6 +272,7 @@ export default function App() {
             queueStatus={dashboard.queueStatus}
             diversion={dashboard.diversion}
             routeOverride={dashboard.routeOverride}
+            depotReached={dashboard.depotReached}
             previewedAlternativeIndex={
               Number.isFinite(routePreviewIndex) && routePreviewIndex >= 1
                 ? routePreviewIndex

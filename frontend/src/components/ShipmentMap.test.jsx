@@ -324,6 +324,32 @@ describe("ShipmentMap hazard markers (Patch #4)", () => {
     expect(screen.getByText("Dead Zone / Offline Queue")).toBeInTheDocument();
     expect(screen.getByText(/3 readings buffered offline/)).toBeInTheDocument();
   });
+
+  it("hides the refrigeration sign once the truck reached the depot", () => {
+    render(
+      <ShipmentMap
+        shipment={shipment}
+        reading={{ location: { lat: 13.0, lon: 80.0 } }}
+        risk={null}
+        reroute={null}
+        alerts={[{
+          alert_id: "a3",
+          type: "equipment_failure",
+          severity: "critical",
+          message: "Compressor failed.",
+          timestamp: "2026-12-28T12:00:00Z",
+          acknowledged: false,
+          evidence: null,
+        }]}
+        depotReached
+      />,
+    );
+    // Cargo is safe at the depot: the sign and its legend line are gone,
+    // and only the truck marker remains.
+    expect(screen.queryByText("Refrigeration Failure")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Live hazards/)).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("marker")).toHaveLength(1);
+  });
 });
 
 describe("ShipmentMap Plan B diversion (Patch #7)", () => {
