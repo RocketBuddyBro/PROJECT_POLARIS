@@ -35,12 +35,11 @@ export function RiskPanel({ risk, recommendations }) {
     <article className="panel risk-panel">
       <div className="panel-heading">
         <div><p className="eyebrow">DECISION SUPPORT</p><h2>Risk &amp; response</h2></div>
-        {/* Audit #19: the badge escalates on the worst contributing factor
-            while the score is a weighted composite — the tooltip keeps the
-            two from reading as a contradiction on demo day. */}
+        {/* The badge shows the highest factor; the score also accumulates
+            severity from every active issue. */}
         <span
           className={`risk-badge ${riskClass(risk?.level)}`}
-          title="The badge reflects the worst contributing factor; the score is the weighted composite of all domains."
+          title="Risk score combines weighted domains and the severity of active issues."
         >
           {String(risk?.level || "UNKNOWN").toUpperCase()}
         </span>
@@ -49,7 +48,7 @@ export function RiskPanel({ risk, recommendations }) {
         <strong>{risk?.score ?? "--"}</strong><span>/ 100 risk score</span>
       </div>
       <div className="muted-copy risk-scale-note" style={{ display: "block", marginBottom: "4px" }}>
-        Badge = worst factor · score = weighted composite
+        Score combines domain risk with active issue severity
       </div>
       <div className="data-origin">{risk?.source || "Awaiting risk service"}</div>
       <h3>Contributing factors</h3>

@@ -421,6 +421,13 @@ class RuntimeState:
                 reading=reading,
                 history=history,
                 ambient_temp=ambient,
+                active_scenarios=[
+                    scenario.scenario_id
+                    for scenario in self.engine.active_scenarios.get(
+                        reading.shipment_id, []
+                    )
+                    if not scenario.completed
+                ],
                 trust_inputs={
                     "hmac_valid": hmac_valid,
                     "has_signature": bool(reading.signature),

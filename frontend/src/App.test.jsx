@@ -185,6 +185,14 @@ describe("POLARIS dashboard", () => {
 
   it("starts a simulation and triggers a scenario", async () => {
     const user = userEvent.setup();
+    let currentScore = 0.15;
+    globalThis.fetch = createFetchMock({
+      "/risk": () => mockJsonResponse({
+        overall_risk: currentScore > 0.5 ? "critical" : "low",
+        risk_score: currentScore,
+        contributing_factors: [],
+      }),
+    });
     render(<App />);
 
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
@@ -192,9 +200,11 @@ describe("POLARIS dashboard", () => {
     await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Cooler failure" }));
+    currentScore = 0.77;
     await waitFor(() => {
       expect(screen.getByText("compressor failure triggered")).toBeInTheDocument();
     });
+    expect(await screen.findByText("77", {}, { timeout: 2500 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Stop simulation" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Stop simulation" }));
     await waitFor(() => expect(screen.getByText("Simulation stopped")).toBeInTheDocument());
