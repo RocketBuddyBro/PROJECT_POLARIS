@@ -1,0 +1,35 @@
+PROJECT POLARIS
+Built for KAIROS 2027
+Copyright 2026 PROJECT POLARIS Contributors
+
+This product includes software and documentation developed by the
+following contributors under the Apache License, Version 2.0 (see LICENSE):
+
+  - Chris Darius Fredrick (GitHub: RocketBuddyBro)
+  - Mugilan Srinivasan
+  - Varun Prasad M (GitHub: VarunPrasath181)
+  - Harish V (GitHub: EMINENCE)
+  - U Tushar Karthik (GitHub: Fir3TK)
+
+See CREDITS.md for detailed attribution records and docs/DATA_SOURCES.md
+for data provenance and third-party license verification status.
+
+Third-Party Notices:
+  - OpenStreetMap (map data, ODbL):
+    (c) OpenStreetMap contributors
+    https://www.openstreetmap.org/copyright
+  - OSRM (routing engine, BSD-2-Clause):
+    https://project-osrm.org/
+    Note: OSRM computes routes over OpenStreetMap data and is not the
+    owner of OpenStreetMap data.
+  - Open-Meteo (weather data, CC BY 4.0):
+    Weather data from Open-Meteo.com (https://open-meteo.com/)
+    Note: The Open-Meteo free API tier is for non-commercial use only.
+  - NASA POWER (solar and meteorological data):
+    The data was obtained from the National Aeronautics and Space
+    Administration (NASA) Langley Research Center (LaRC) Prediction of
+    Worldwide Energy Resource (POWER) Project funded through the NASA
+    Earth Science/Applied Science Program.
+  - NOAA/NWS Space Weather Prediction Center:
+    Data provided by NOAA/NWS Space Weather Prediction Center
+    (https://www.swpc.noaa.gov/).

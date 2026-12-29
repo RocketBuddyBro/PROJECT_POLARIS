@@ -237,4 +237,4 @@ See [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md), [docs/PROJECT_STRUCTURE.md](
 
 ## License
 
-Released under the [MIT License](LICENSE). Each contributor retains copyright ownership over their own contributions; see [CREDITS.md](CREDITS.md) for the detailed per-contributor ownership record and third-party data/API attributions.
+Released under the [Apache License, Version 2.0](LICENSE) (see also [NOTICE](NOTICE)). Each contributor retains copyright ownership strictly over their own authored contributions; see [CREDITS.md](CREDITS.md) for the detailed per-contributor ownership breakdown and third-party attributions.
