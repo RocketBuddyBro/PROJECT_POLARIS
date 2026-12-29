@@ -45,8 +45,8 @@ evidence ids (`[evidence: cold_chain:1 ...]`).
 it derived from — no black-box scores. Physics-based holdover projection,
 not thresholds."
 
-**Fallback:** If the risk endpoint 404s, telemetry hasn't flowed yet —
-wait one tick (2 s) and refresh.
+**Fallback:** If the risk endpoint returns `{"status": "idle"}`, telemetry
+hasn't flowed yet — wait one tick (2 s) and refresh.
 
 ## Beat 2 — Compressor failure (60 s)
 

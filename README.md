@@ -212,11 +212,11 @@ JWT_SECRET=your_secret
 
 ## Repository Guide
 
-Folder-level `README.md` files explain every source folder, its program files,
-dependencies, safe edits, and change boundaries. The central map is
-[docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+See [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md) and
+[docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for the repository layout,
+module ownership, validation commands, and change guidelines.
 
-Generated folders (`.venv/`, `node_modules/`, `.pytest_cache/`,
+Generated folders (`venv/`, `node_modules/`, `.pytest_cache/`,
 `__pycache__/`, and `dist/`) are intentionally excluded from the guide.
 
 ---

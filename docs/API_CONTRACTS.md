@@ -12,8 +12,9 @@ Conventions:
 - Every external-feed payload carries provenance:
   `source` (`live | cached | stale | fallback`), `fetched_at` (ISO),
   `is_stale` (bool). Feeds never hard-fail: offline → `fallback`.
-- Endpoints returning `404`: unknown shipment (or, for risk/recommendations,
-  "no telemetry processed yet").
+- Endpoints returning `404`: unknown shipment (`GET /api/shipments/{id}/risk`
+  and `/recommendations` return `200` with `{"status": "idle", ...}` before
+  telemetry arrives).
 
 ---
 
