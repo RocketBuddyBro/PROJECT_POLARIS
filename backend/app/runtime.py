@@ -264,6 +264,13 @@ class RuntimeState:
         shipment_id = event.get("shipment_id")
         if not shipment_id:
             return
+        if event.get("event") == "depot_reached":
+            await manager.broadcast_shipment_event(shipment_id, {
+                "type": "depot_reached",
+                "data": event,
+                "timestamp": event.get("timestamp"),
+            })
+            return
         await manager.broadcast_shipment_event(shipment_id, {
             "type": "simulation_stopped",
             "data": event,

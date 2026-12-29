@@ -280,20 +280,11 @@ async def reroute_shipment(
 
     target_type = body.target_type if body else "nearest_depot"
 
-    # Anchor to the newest accepted telemetry position, which is the exact
-    # GPS fix displayed in the dashboard. The engine state can be one tick
-    # behind while its callback is being persisted/broadcast.
-    latest_readings = runtime.list_readings(shipment_id, limit=1)
-    latest_reading = latest_readings[0] if latest_readings else None
-    anchor = (
-        latest_reading.location
-        if latest_reading and latest_reading.location
-        else state.location or shipment.origin
-    )
-    if latest_reading and latest_reading.location:
-        state.location = latest_reading.location
-        if latest_reading.route_progress is not None:
-            state.route_progress = latest_reading.route_progress
+    # The simulation state is updated before its telemetry is persisted and
+    # broadcast. Use that live GPS fix directly: a database reading can lag,
+    # survive a restart, or refer to the route before a prior diversion.
+    # Copying it back into the engine state can move the truck backwards.
+    anchor = state.location or shipment.origin
 
     depots = load_depots()
     route_index: Optional[int] = None

@@ -498,6 +498,7 @@ class SimulationEngine:
         # Active polyline (rebuild from waypoints if it went missing).
         polyline = self._polylines.get(shipment_id)
         route = self.routes.get(shipment_id) or []
+        original_destination = route[-1] if route else None
         if (
             not polyline
             or len(polyline["points"]) < 2
@@ -619,6 +620,12 @@ class SimulationEngine:
             "elapsed_time": state.elapsed_time,
             "target_name": target_name,
             "target_coords": {"lat": target_lat, "lon": target_lon},
+            "original_destination": (
+                original_destination.model_dump(mode="json")
+                if original_destination
+                and haversine_km(original_destination, target_location) > 0.1
+                else None
+            ),
             "diverted_at": datetime.utcnow().isoformat(),
         }
         # The tick loop interpolates with route_progress. Remap it to the
@@ -645,6 +652,47 @@ class SimulationEngine:
             "duration_min": duration_min,
             "route_progress": state.route_progress,
             "provenance": provenance,
+        }
+
+    async def resume_from_diverted_depot(self, shipment_id: str) -> Optional[Dict]:
+        """Continue from the depot to the shipment's original destination."""
+        state = self.simulations.get(shipment_id)
+        diversion = state.diversion if state else None
+        destination_data = diversion.get("original_destination") if diversion else None
+        if state is None or not destination_data or state.location is None:
+            return None
+
+        destination = Location.model_validate(destination_data)
+        origin = Location(
+            lat=state.location.lat,
+            lon=state.location.lon,
+            name=diversion.get("target_name"),
+        )
+        result = None
+        if self._routing_client is not None:
+            try:
+                result = await self._routing_client.calculate_route(origin, destination)
+            except Exception:
+                result = None
+        points = self._points_from_geojson(
+            (result or {}).get("data", {}).get("coordinates")
+        )
+        if len(points) < 2:
+            points = [(origin.lat, origin.lon), (destination.lat, destination.lon)]
+
+        self.routes[shipment_id] = [origin, destination]
+        self._polylines[shipment_id] = self._build_polyline(points)
+        self._primed_ids.add(shipment_id)
+        state.route_progress = 0.0
+        state.location = origin
+        state.diversion = None
+        return {
+            "event": "depot_reached",
+            "shipment_id": shipment_id,
+            "depot_name": diversion.get("target_name") or "Cold depot",
+            "destination": destination.name or "original destination",
+            "coordinates": [[lon, lat] for lat, lon in points],
+            "timestamp": datetime.utcnow().isoformat(),
         }
 
     def _interpolate_location(self, shipment_id: str, progress: float) -> Location:
@@ -742,6 +790,21 @@ class SimulationEngine:
                     except Exception as e:
                         # Log error but continue
                         print(f"Error in telemetry callback: {e}")
+
+                # A cold-depot diversion is a checkpoint, then the shipment
+                # continues from there to its original destination.
+                if state.route_progress >= 1.0 and state.diversion and state.diversion.get("original_destination"):
+                    event = await self.resume_from_diverted_depot(shipment_id)
+                    if event:
+                        for callback in self._simulation_event_callbacks:
+                            try:
+                                if asyncio.iscoroutinefunction(callback):
+                                    await callback(event)
+                                else:
+                                    callback(event)
+                            except Exception as exc:
+                                print(f"Error in simulation event callback: {exc}")
+                    continue
 
                 # Auto-stop at arrival (audit #18): a simulation that has
                 # reached the destination must not keep emitting 100%

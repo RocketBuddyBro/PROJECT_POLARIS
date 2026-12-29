@@ -55,9 +55,17 @@ export function JourneyProgress({ shipment, reading, reroute, diversion, routeOv
         ? readRoute([], reroute.current_route.coordinates)
         : readRoute(shipment?.route?.length ? shipment.route : [shipment?.origin, shipment?.destination], null);
   const result = routeProgress(route, reading?.location);
+  const diversionStart = diversion?.from_location
+    ? routeProgress(route, diversion.from_location)
+    : null;
   const complete = Number(reading?.route_progress) >= 1;
   const total = Number(diversion?.distance_km) > 0 ? Number(diversion.distance_km) : result?.total || 0;
-  const travelled = complete ? total : result?.travelled || 0;
+  const routeTravelled = result?.travelled || 0;
+  const travelled = complete
+    ? total
+    : diversion
+      ? Math.max(0, routeTravelled - (diversionStart?.travelled || 0))
+      : routeTravelled;
   const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((travelled / total) * 100))) : 0;
 
   return (

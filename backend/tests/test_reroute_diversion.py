@@ -7,7 +7,10 @@ endpoint (live engine polyline splice, truck-position preservation,
 demo-reset cleanliness.
 """
 
+import asyncio
 import json
+import threading
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -178,19 +181,17 @@ def test_reroute_nearest_depot_splices_engine_polyline(tmp_path, monkeypatch):
         runtime = app.state.runtime
         shipment = _start(runtime, fake=fake)
         state = runtime.engine.get_simulation(SHIPMENT_ID)
-        # Simulate live GPS well ahead of route_progress (the condition that
-        # previously made a diversion jump back toward the origin).
+        # Simulate the active engine GPS well ahead of an older persisted
+        # reading, which must never rewind the truck at diversion time.
         live_position = runtime.engine._point_along(
             runtime.engine._polylines[SHIPMENT_ID], 0.45
         )
-        # Persist what the dashboard most recently displayed, then leave the
-        # engine a tick behind to reproduce the reported Avadi -> Chennai jump.
+        state.location = Location(lat=live_position[0], lon=live_position[1])
+        state.route_progress = 0.45
         reading = runtime.engine.generate_telemetry(state)
-        reading.location = Location(lat=live_position[0], lon=live_position[1])
-        reading.route_progress = 0.45
+        reading.location = CHENNAI
+        reading.route_progress = 0.08
         runtime.store.save_reading(reading.model_dump(mode="json"))
-        state.location = CHENNAI
-        state.route_progress = 0.08
         before = (live_position[0], live_position[1])
         old_total = runtime.engine._polylines[SHIPMENT_ID]["total_km"]
 
@@ -245,6 +246,93 @@ def test_reroute_nearest_depot_splices_engine_polyline(tmp_path, monkeypatch):
 
         # Routing was actually consulted for the leg.
         assert fake.calls >= 1
+
+
+def test_depot_arrival_resumes_original_destination(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        settings, "database_url", f"sqlite:///{tmp_path / 'divert-resume.db'}"
+    )
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        _start(runtime, fake=FakeRoutingClient())
+        response = client.post(f"/api/shipments/{SHIPMENT_ID}/reroute")
+        assert response.status_code == 200
+        state = runtime.engine.get_simulation(SHIPMENT_ID)
+        state.route_progress = 1.0
+        state.location = Location(lat=12.9394, lon=79.9448)
+
+        event = asyncio.run(runtime.engine.resume_from_diverted_depot(SHIPMENT_ID))
+
+        assert event["event"] == "depot_reached"
+        assert event["depot_name"] == "Sriperumbudur Cold Store"
+        assert event["destination"] == "Bengaluru Cold Depot"
+        assert state.diversion is None
+        assert state.route_progress == 0.0
+        assert runtime.engine.routes[SHIPMENT_ID][0].lat == pytest.approx(12.9394)
+        assert runtime.engine.routes[SHIPMENT_ID][-1].lat == pytest.approx(BENGALURU.lat)
+
+
+def test_simulation_loop_emits_depot_arrival_and_resumes_route(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        settings, "database_url", f"sqlite:///{tmp_path / 'divert-loop.db'}"
+    )
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        _start(runtime, fake=FakeRoutingClient())
+        response = client.post(f"/api/shipments/{SHIPMENT_ID}/reroute")
+        assert response.status_code == 200
+        state = runtime.engine.get_simulation(SHIPMENT_ID)
+        assert state.diversion["original_destination"] is not None
+
+        events = []
+        event_seen = threading.Event()
+
+        def capture_event(event):
+            events.append(event)
+            event_seen.set()
+
+        runtime.engine.add_simulation_event_callback(capture_event)
+        state.route_progress = 0.9999
+        runtime.engine.speed_multiplier = 36000 / runtime.engine.update_interval
+
+        assert event_seen.wait(timeout=4), "depot arrival event was not emitted"
+        assert events[-1]["event"] == "depot_reached"
+        assert state.diversion is None
+        assert state.route_progress == 0.0
+        assert runtime.engine.routes[SHIPMENT_ID][-1].lat == pytest.approx(
+            BENGALURU.lat
+        )
+
+
+def test_reroute_ignores_reading_from_previous_simulation_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        settings, "database_url", f"sqlite:///{tmp_path / 'divert-old-run.db'}"
+    )
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        _start(runtime, fake=FakeRoutingClient())
+        state = runtime.engine.get_simulation(SHIPMENT_ID)
+        live_position = runtime.engine._point_along(
+            runtime.engine._polylines[SHIPMENT_ID], 0.45
+        )
+        state.location = Location(lat=live_position[0], lon=live_position[1])
+        state.route_progress = 0.45
+
+        stale_reading = runtime.engine.generate_telemetry(state)
+        stale_reading.timestamp = state.start_time - timedelta(seconds=1)
+        stale_reading.location = CHENNAI
+        stale_reading.route_progress = 0.0
+        runtime.store.save_reading(stale_reading.model_dump(mode="json"))
+
+        response = client.post(f"/api/shipments/{SHIPMENT_ID}/reroute")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["from_location"]["lat"] == pytest.approx(
+            live_position[0], abs=1e-4
+        )
+        assert body["from_location"]["lon"] == pytest.approx(
+            live_position[1], abs=1e-4
+        )
 
 
 def test_reroute_alternative_route_targets_destination(tmp_path, monkeypatch):

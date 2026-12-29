@@ -173,19 +173,19 @@ export default function App() {
                 aria-modal="true"
                 aria-labelledby="arrival-dialog-title"
               >
-                <p className="eyebrow">DELIVERY CONFIRMATION</p>
+                <p className="eyebrow">{dashboard.arrivalNotice.kind === "depot" ? "COLD DEPOT CHECKPOINT" : "DELIVERY CONFIRMATION"}</p>
                 <div className="arrival-mark arrival-mark-burst" aria-hidden="true">✓</div>
-                <h2 id="arrival-dialog-title">Destination reached</h2>
-                <p className="arrival-banner">It has reached the destination successfully!</p>
+                <h2 id="arrival-dialog-title">{dashboard.arrivalNotice.kind === "depot" ? "Cold depot reached" : "Destination reached"}</h2>
+                <p className="arrival-banner">{dashboard.arrivalNotice.kind === "depot" ? "The shipment is continuing to its main destination." : "It has reached the destination successfully!"}</p>
                 <p className="status-modal-copy">
                   Shipment <strong>{dashboard.arrivalNotice.shipmentId}</strong> has
-                  successfully reached {dashboard.diversion?.diverted_to || dashboard.arrivalNotice.destination}.
+                  {dashboard.arrivalNotice.kind === "depot" ? "has reached " : "successfully reached "}{dashboard.arrivalNotice.destination}.
                 </p>
                 <button
                   className="button button-primary"
                   onClick={dashboard.dismissArrivalNotice}
                 >
-                  Continue monitoring
+                  {dashboard.arrivalNotice.kind === "depot" ? "Continue journey" : "Continue monitoring"}
                 </button>
               </section>
             </div>

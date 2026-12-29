@@ -216,6 +216,23 @@ export function useDashboard() {
     );
   }, [selectedId]);
 
+  const acceptDepotReached = useCallback((data) => {
+    if (data?.shipment_id !== selectedId) return;
+    setArrivalNotice({
+      shipmentId: selectedId,
+      destination: data.depot_name || "the cold depot",
+      kind: "depot",
+      timestamp: data.timestamp,
+    });
+    setDiversion(null);
+    setRouteOverride({
+      target_type: "restore_original",
+      diverted_to: data.destination,
+      coordinates: data.coordinates,
+    });
+    setNotice(`Cold depot reached — continuing to ${data.destination}`);
+  }, [selectedId]);
+
   // Intelligence refresh (audit #8): risk/recommendations otherwise move on
   // a 30 s poll, which lags behind live alerts by up to half a minute. A
   // new alert over the alerts WebSocket means the assessment just changed,
@@ -274,6 +291,7 @@ export function useDashboard() {
     (payload) => {
       if (payload?.type === "sensor_update") acceptReading(payload.data);
       else if (payload?.type === "simulation_stopped") acceptSimulationStop(payload.data);
+      else if (payload?.type === "depot_reached") acceptDepotReached(payload.data);
     },
   );
   const alertsSocketStatus = useReconnectSocket(websocketUrl("/ws/alerts"), acceptAlert);
@@ -837,7 +855,9 @@ export function useDashboard() {
       if (current) {
         // Record the dismissal so a refresh post-arrival does not re-open
         // the blocking overlay (audit #2).
-        writeArrivalDismissals({ ...readArrivalDismissals(), [current.shipmentId]: true });
+        if (current.kind !== "depot") {
+          writeArrivalDismissals({ ...readArrivalDismissals(), [current.shipmentId]: true });
+        }
       }
       return null;
     });
