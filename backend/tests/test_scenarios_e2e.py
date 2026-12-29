@@ -358,3 +358,23 @@ def test_signal_loss_keeps_broadcasting_truck_route_progress(tmp_path, monkeypat
     assert progress_events[0]["shipment_id"] == SID
     assert progress_events[0]["route_progress"] > 0
     assert progress_events[0]["location"] is not None
+
+
+def test_all_active_scenarios_raise_runtime_risk_score(tmp_path, monkeypatch):
+    runtime, engine, _ = _runtime(tmp_path, monkeypatch)
+    _tick(runtime, engine)
+    baseline = runtime.get_risk_assessment(SID).risk_score
+
+    for scenario_id in SCENARIOS:
+        _apply_scenario(engine, scenario_id, duration=999)
+    _tick(runtime, engine)
+
+    assessment = runtime.get_risk_assessment(SID)
+    scenario_factors = [
+        factor for factor in assessment.contributing_factors
+        if factor.category == "scenario"
+    ]
+    assert assessment.risk_score > baseline
+    assert assessment.risk_score <= 1.0
+    assert len(scenario_factors) == len(SCENARIOS)
+    assert assessment.overall_risk == "critical"

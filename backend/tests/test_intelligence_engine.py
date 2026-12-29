@@ -217,6 +217,36 @@ def test_equipment_failure_detected_in_assessment(engine):
     assert equipment.evidence["alert_type"] == "compressor_failed"
 
 
+def test_active_issues_raise_the_composite_risk_score(engine):
+    history = [_reading(4.0, 0, reading_id="h0")]
+    current = _reading(4.1, 60, reading_id="c")
+    scenarios = [
+        "compressor_failure",
+        "door_open",
+        "weather_stress",
+        "sensor_tamper",
+        "signal_loss",
+    ]
+
+    scores = [
+        engine.assess(
+            _shipment(), current, history, ambient_temp=40.0,
+            active_scenarios=scenarios[:count],
+        ).risk_score
+        for count in range(len(scenarios) + 1)
+    ]
+    stacked = engine.assess(
+        _shipment(), current, history, ambient_temp=40.0,
+        active_scenarios=scenarios,
+    )
+
+    assert all(later > earlier for earlier, later in zip(scores, scores[1:])), scores
+    assert stacked.risk_score > 0.49
+    assert {factor.id for factor in stacked.contributing_factors if factor.category == "scenario"} == {
+        f"scenario:{scenario_id}" for scenario_id in scenarios
+    }
+
+
 # ----------------------------------------------------------------------
 # Equipment monitor: thermostat-aware physics expectation
 # ----------------------------------------------------------------------

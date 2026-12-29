@@ -159,6 +159,8 @@ export function useDashboard() {
   const speedDebounce = useRef(null);
   const lastSentSpeed = useRef(1);
   const intelligenceInFlight = useRef(false);
+  const intelligenceRefreshQueued = useRef(false);
+  const intelligenceRefreshTimer = useRef(null);
   const currentReading = readings.at(-1) || null;
   const shipment = useMemo(
     () => shipments.find((item) => item.shipment_id === selectedId),
@@ -256,7 +258,11 @@ export function useDashboard() {
   }, [selectedId]);
   const refreshIntelligence = useCallback(async () => {
     const id = selectedIdRef.current;
-    if (!id || intelligenceInFlight.current) return;
+    if (!id) return;
+    if (intelligenceInFlight.current) {
+      intelligenceRefreshQueued.current = true;
+      return;
+    }
     intelligenceInFlight.current = true;
     try {
       const [riskResult, recommendationResult, environmentalResult, rerouteResult, depotsResult] =
@@ -285,6 +291,16 @@ export function useDashboard() {
       );
     } finally {
       intelligenceInFlight.current = false;
+      if (intelligenceRefreshQueued.current) {
+        intelligenceRefreshQueued.current = false;
+        window.setTimeout(() => refreshIntelligence(), 0);
+      }
+    }
+  }, []);
+
+  useEffect(() => () => {
+    if (intelligenceRefreshTimer.current) {
+      window.clearTimeout(intelligenceRefreshTimer.current);
     }
   }, []);
 
@@ -679,14 +695,26 @@ export function useDashboard() {
     // unified running gate falls back to the explicit state.
     setWsTelemetrySeen(false);
   };
-  const triggerScenario = (scenarioId) => runSimulationAction(
-    () => requestJson("/api/simulation/scenario", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ shipment_id: selectedId, scenario_id: scenarioId }),
-    }),
-    `${scenarioId.replaceAll("_", " ")} triggered`,
-  );
+  const triggerScenario = async (scenarioId) => {
+    const triggered = await runSimulationAction(
+      () => requestJson("/api/simulation/scenario", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shipment_id: selectedId, scenario_id: scenarioId }),
+      }),
+      `${scenarioId.replaceAll("_", " ")} triggered`,
+    );
+    if (!triggered) return;
+    // Let the engine apply this issue on its next tick, then refresh the
+    // combined score. Rapid triggers share one refresh after the last click.
+    if (intelligenceRefreshTimer.current) {
+      window.clearTimeout(intelligenceRefreshTimer.current);
+    }
+    intelligenceRefreshTimer.current = window.setTimeout(() => {
+      intelligenceRefreshTimer.current = null;
+      refreshIntelligence();
+    }, 1200);
+  };
 
   // Emergency Divert (Patch #7): reroute the live shipment to a cold
   // depot. Without a name the backend picks the depot nearest the

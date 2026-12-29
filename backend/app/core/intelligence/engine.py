@@ -45,7 +45,7 @@ class ShipmentRiskAssessment:
     """Correlated shipment risk assessment."""
 
     overall_risk: str  # low | medium | high | critical
-    risk_score: float  # 0-1
+    risk_score: float  # 0-1 weighted domain score plus active-incident uplift
     contributing_factors: List[RiskFactor]
     recommended_action: str
     confidence: float  # 0-1
@@ -96,6 +96,20 @@ _WEIGHTS = {
     "environmental": 0.15,
     "route": 0.05,
 }
+
+# Demo and operational incidents contribute to the combined score even when
+# they do not change a sensor domain directly (for example signal loss).
+# The issue factor is intentionally lighter than a measured risk domain so
+# the same incident is represented without overwhelming sensor evidence.
+_SCENARIO_RISK = {
+    "compressor_failure": ("critical", "Refrigeration capacity is unavailable."),
+    "door_open": ("high", "An open cargo door adds heat and humidity exposure."),
+    "weather_stress": ("high", "Extreme ambient heat increases the cargo heat load."),
+    "sensor_tamper": ("critical", "Sensor readings may not reflect the cargo condition."),
+    "signal_loss": ("high", "Live telemetry is unavailable during the dead zone."),
+}
+_SCENARIO_FACTOR_WEIGHT = 0.08
+_SCENARIO_SCORE_UPLIFT = 0.08
 
 _TRUST_LEVEL_TO_RISK = {"trusted": "low", "suspicious": "medium", "untrusted": "critical"}
 _EQUIPMENT_SEVERITY_TO_RISK = {
@@ -148,6 +162,7 @@ class POLARISIntelligenceEngine:
         space_weather: Optional[Dict[str, Any]] = None,
         route: Optional[List[Location]] = None,
         route_quality: Optional[Dict[str, Any]] = None,
+        active_scenarios: Optional[List[str]] = None,
         trust_inputs: Optional[Dict[str, Any]] = None,
         anomaly_result: Optional[AnomalyResult] = None,
     ) -> ShipmentRiskAssessment:
@@ -334,13 +349,47 @@ class POLARISIntelligenceEngine:
                 )
             )
 
+        # Include every active issue in the score, including disruptions
+        # such as signal loss that do not directly alter a measured domain.
+        # These factors make stacked incidents raise the composite while
+        # retaining a lower weight than measured telemetry domains.
+        for scenario_id in dict.fromkeys(active_scenarios or []):
+            scenario_risk = _SCENARIO_RISK.get(scenario_id)
+            if scenario_risk is None:
+                continue
+            level, reason = scenario_risk
+            factors.append(
+                RiskFactor(
+                    id=f"scenario:{scenario_id}",
+                    category="scenario",
+                    level=level,
+                    weight=_SCENARIO_FACTOR_WEIGHT,
+                    evidence={"scenario_id": scenario_id, "reason": reason},
+                )
+            )
+
         # ---- Correlate ----
-        active_weight = sum(f.weight for f in factors)
+        domain_factors = [f for f in factors if f.category != "scenario"]
+        domain_weight = sum(f.weight for f in domain_factors)
         risk_score = (
-            sum(_LEVEL_SCORE.get(f.level, 0.15) * f.weight for f in factors) / active_weight
-            if active_weight > 0
+            sum(_LEVEL_SCORE.get(f.level, 0.15) * f.weight for f in domain_factors) / domain_weight
+            if domain_weight > 0
             else 0.15
         )
+        # Each active issue adds severity-scaled risk on top of the domain
+        # score. A weighted mean alone can make an added issue lower the
+        # score when its severity is below an already severe domain, which
+        # is misleading for stacked incidents. Cap the accumulated uplift
+        # at 100% while keeping each incident visible as its own factor.
+        scenario_uplift = sum(
+            _SCENARIO_SCORE_UPLIFT
+            * max(0.0, _LEVEL_SCORE.get(f.level, 0.15) - _LEVEL_SCORE["low"])
+            for f in factors
+            if f.category == "scenario"
+        )
+        risk_score = min(1.0, risk_score + scenario_uplift)
+
+        active_weight = sum(f.weight for f in factors)
         # Renormalise factor weights over the domains that have data so the
         # evidence weights always sum to 1.0.
         if active_weight > 0:
