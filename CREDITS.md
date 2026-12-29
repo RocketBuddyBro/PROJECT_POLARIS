@@ -71,7 +71,7 @@ This document accompanies [LICENSE](LICENSE) (Apache License, Version 2.0) and [
 - *Co-authorship note:* Three commits (`c8f9c4c`, `8e1e419`, `c801ec4`) carry `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`. Two duplicate commits (`4e7e3d4`, `98489e6`) share identical `git patch-id --stable` hashes with `c8f9c4c` and `8e1e419` and are excluded from LOC statistics below.
 
 ### 3. Varun Prasad M (`VarunPrasath181`)
-**Primary areas:** Real environmental, space-weather, corridor, and cold-chain reference datasets (`data/`).
+**Primary areas:** Real environmental, space-weather, corridor, and cold-chain reference datasets (`data/`), and project demo presentation.
 - `data/nasa_power_route.json` — real NASA POWER daily solar irradiance, temperature, humidity, and wind route datasets.
 - `data/weather_fallback.json` — Open-Meteo route weather fallback snapshots.
 - `data/space_weather_fallback.json` — NOAA SWPC space-weather alert fallback examples.
@@ -79,6 +79,7 @@ This document accompanies [LICENSE](LICENSE) (Apache License, Version 2.0) and [
 - `data/cold_depots.json` — named Tamil Nadu cold-storage facilities with verification status notes.
 - `data/reefer_specs.json` — real refrigerated truck body & cooling unit specifications and standards (`d4be65a` / PR #2).
 - `data/reefer_telemetry_sample.csv` & `data/reefer_telemetry_metadata.json` — cited 6-record multi-sensor cold-chain temperature excerpt (`arXiv:2103.12895`) with documented limitations (`d4be65a` / PR #2).
+- **Project demo presentation (PPT / pitch deck):** in progress as a non-code deliverable for **KAIROS 2027** (not tracked in repository LOC statistics).
 
 ### 4. Harish V (`EMINENCE`)
 **Primary areas:** Thermal physics modeling, physics validation hardening, compressor `OFF`-state consistency, and CI compatibility.
