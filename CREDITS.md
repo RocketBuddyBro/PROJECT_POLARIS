@@ -107,150 +107,31 @@ This record is structured in detail to ensure **fairness, transparency, and prop
 
 `LOC statistics are repository activity measurements and supporting contribution evidence, not definitive legal determinations of authorship or ownership.`
 
-All figures below represent a **historical snapshot** measured at **`HEAD = 9937b60`** (`9937b60e41c2123ef8828c30427b80227291d9c244117548e2b5b25ce31172e2`; committed history at the time of refresh, excluding subsequent or uncommitted changes) and do not necessarily reflect current repository totals. Calculated from `git log --no-merges -M --numstat` using an external local audit script (`compute_loc_stats.py`, **not committed in this repository**).
+Historical snapshot measured at **`HEAD = 1eb511c`** (`git log --no-merges -M --numstat`). Excludes 24 merge commits, generated lockfile (`frontend/package-lock.json`), 12 `.pyc` binaries, and 2 duplicate commits (`4e7e3d4` and `98489e6`, identical `git patch-id --stable` to `c8f9c4c` and `8e1e419`). Author emails were mapped to the five contributors above; five retained commits carry `Co-authored-by: Copilot` (`c8f9c4c`, `8e1e419`, `c801ec4`, `a2f653d`, `2875fbf`) and are counted once. Documentation and config changes are omitted here so **code** and **data** stay clearly separated.
 
-### Methodology & Exclusions
+### Code (Application Source + Tests)
 
-- **Author email mapping:** Git author display names do not always match GitHub usernames, so commits were mapped by email:
-  - `chrisdariusf08@gmail.com` (`Chris`, `RocketBuddyBro`) → **Chris Darius Fredrick (`RocketBuddyBro`)**
-  - `mugilansrinivasan08@gmail.com` (`Mugilan Srinivasan`) → **Mugilan S**
-  - `m.varun201975@gmail.com` (`VarunPrasath181`; `M. Varun Prasath` on merge PR #2) → **Varun Prasath M (`VarunPrasath181`)**
-  - `harish.kae5@gmail.com` (`EMINENCE`) → **Harish.V (`EMINENCE`)**
-  - `firetk.fx@gmail.com` (`Fir3TK`) → **U. Tushar Karthick (`Fir3TK`)**
-- **Merge commits excluded:** All **24 merge commits** are excluded (`--no-merges`) to prevent double-counting merged diffs.
-- **Duplicate commits excluded (via `git patch-id --stable`):** Of 75 non-merge commits, **2 exact duplicate commits** (authored by Mugilan S) were detected and excluded to prevent double-counting:
-  - `4e7e3d4` excluded — identical SHA-256 patch-id `585055fd5c1e255a9b75a42ad9cfd164a965ba129aaf8fe3d303c7f9363a69ff` to retained commit `c8f9c4c` (*Build modular cold-chain control room dashboard*, retains `Co-authored-by: Copilot`).
-  - `98489e6` excluded — identical SHA-256 patch-id `180828e6312713c9741580ccb1d891b672b550a415e5fb9bd8eb4d1fbc9beb42` to retained commit `8e1e419` (*Refresh dashboard UI and add theme options*, retains `Co-authored-by: Copilot`).
-- **`Co-authored-by:` handling:** Five retained commits carry `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` — three by Mugilan S (`c8f9c4c`, `8e1e419`, `c801ec4`) and two by Harish.V (`a2f653d`, `2875fbf`). Lines are attributed once (no double-counting); AI tooling is not treated as a legal copyright holder.
-- **Category separation:** Every file path is assigned to exactly one category:
-  - **Primary source code:** application `.py`, `.js`, `.jsx`, `.css`, and launcher scripts (`run.ps1`: 353 lines, `run.cmd`: 6 lines), excluding tests and lockfiles.
-  - **Tests:** `backend/tests/*`, `backend/test_api.py`, `frontend/tests/*`, `frontend/src/test/*`, `frontend/playwright.config.js`, `*.test.*`, `*.spec.*`.
-  - **Documentation:** `docs/*`, `*.md`, `LICENSE`, `NOTICE`.
-  - **Curated datasets & scenarios:** `data/*`, `scenarios/*`.
-  - **Config & infrastructure:** `.github/*`, `deployment/*`, `.gitignore`, `*.env.example`, `backend/pyproject.toml`, `backend/requirements.txt`, `frontend/package.json`, `frontend/vite.config.js`, `frontend/index.html`.
-- **Excluded files:** `frontend/package-lock.json` (generated lockfile; 2,053 added / 1 deleted / 2,052 net, reported separately for transparency) and **12 historical `.pyc` binary entries** under `backend/app/api/routes/__pycache__/`.
-- **Renames, refactors & formatting:** Git rename detection (`-M`) assigns moved files to their destination path. In `90992e4`, `backend/app/core/runtime.py` moved to `backend/app/runtime.py` (`255` pre-rename lines net to `0` against `HEAD`). Refactors, formatting edits, and multi-author overwrites appear as gross additions and deletions rather than sole authorship of the resulting file.
-- **Shared files note:** The `Files Changed` value in each `PROJECT TOTAL` row is the **union of unique file paths** across contributors; it is lower than the arithmetic sum of contributor rows when multiple contributors edited the same file.
-- **Reconciliation against `HEAD` tree:** `git diff --numstat <empty-tree> 9937b60` (excluding `frontend/package-lock.json`) totals **48,246 lines**. Combined net LOC from the 73 attributed non-merge commits is **48,290 lines** — a residual of **+44 lines** (`99.91%` reconciled), explained by manual merge-conflict resolution edits inside merge commits (including `71ea387`, `63e36af`, and earlier merges; largest deltas: `backend/tests/test_route_interpolation.py`: -65, `frontend/src/utils/hazardMarkers.js`: +50, `frontend/src/utils/hazardMarkers.test.jsx`: +45, `backend/app/core/simulation/engine.py`: +25, `frontend/src/App.jsx`: -9, `frontend/src/components/JourneyProgress.jsx`: -7, `frontend/src/components/ShipmentMap.jsx`: +3, `frontend/src/hooks/useDashboard.js`: +2).
+| Contributor | Commits | Lines Added | Lines Deleted | Net LOC |
+|---|---:|---:|---:|---:|
+| Chris Darius Fredrick (`RocketBuddyBro`) | 32 | 19,677 | 681 | 18,996 |
+| Mugilan S | 16 | 5,052 | 562 | 4,490 |
+| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 |
+| Harish.V (`EMINENCE`) | 5 | 1,034 | 328 | 706 |
+| U. Tushar Karthick (`Fir3TK`) | 2 | 1,094 | 112 | 982 |
+| **Project Total** | **55** | **26,857** | **1,683** | **25,174** |
 
-### At a Glance (Net LOC by Category)
+### Curated Datasets & Scenarios (`data/`, `scenarios/`, excl. READMEs)
 
-| Contributor | Commits | Source | Tests | **Source + Tests** | Docs | Config | Data | **Combined Net** |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 44 | 10,566 | 8,430 | **18,996** | 1,624 | 197 | -1 | **20,816** |
-| Mugilan S | 16 | 3,621 | 869 | **4,490** | 518 | 25 | 0 | **5,033** |
-| Varun Prasath M (`VarunPrasath181`) | 2 | 0 | 0 | **0** | 0 | 0 | 19,798 | **19,798** |
-| Harish.V (`EMINENCE`) | 7 | 358 | 348 | **706** | 3 | 0 | 0 | **709** |
-| U. Tushar Karthick (`Fir3TK`) | 4 | 846 | 136 | **982** | 658 | 140 | 154 | **1,934** |
-| **Project Total (reconciled)** | **73** | **15,391** | **9,783** | **25,174** | **2,803** | **362** | **19,951** | **48,290** |
+| Contributor | Commits | Lines Added | Lines Deleted | Net LOC |
+|---|---:|---:|---:|---:|
+| Chris Darius Fredrick (`RocketBuddyBro`) | 1 | 43 | 0 | 43 |
+| Mugilan S | 0 | 0 | 0 | 0 |
+| Varun Prasath M (`VarunPrasath181`) | 2 | 19,803 | 5 | 19,798 |
+| Harish.V (`EMINENCE`) | 0 | 0 | 0 | 0 |
+| U. Tushar Karthick (`Fir3TK`) | 1 | 110 | 0 | 110 |
+| **Project Total** | **4** | **19,956** | **5** | **19,951** |
 
-*(Primary source code excludes unit/E2E tests so application LOC and test LOC remain transparent. See the detailed gross additions/deletions tables below.)*
-
-### Total Code (Primary Source + Tests Combined)
-
-| Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
-|---|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 32 | 108 | 19,677 | 681 | 18,996 |
-| Mugilan S | 16 | 29 | 5,052 | 562 | 4,490 |
-| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish.V (`EMINENCE`) | 5 | 21 | 1,034 | 328 | 706 |
-| U. Tushar Karthick (`Fir3TK`) | 2 | 15 | 1,094 | 112 | 982 |
-| **Project Total (reconciled)** | **55** | **118** | **26,857** | **1,683** | **25,174** |
-
-### Primary Source Code (Application Code & Launcher Scripts)
-
-| Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
-|---|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 29 | 70 | 11,119 | 553 | 10,566 |
-| Mugilan S | 16 | 21 | 4,160 | 539 | 3,621 |
-| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish.V (`EMINENCE`) | 3 | 11 | 661 | 303 | 358 |
-| U. Tushar Karthick (`Fir3TK`) | 2 | 12 | 957 | 111 | 846 |
-| **Project Total (reconciled)** | **50** | **76** | **16,897** | **1,506** | **15,391** |
-
-### Tests (Backend & Frontend Unit / E2E)
-
-| Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
-|---|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 23 | 38 | 8,558 | 128 | 8,430 |
-| Mugilan S | 11 | 8 | 892 | 23 | 869 |
-| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish.V (`EMINENCE`) | 4 | 10 | 373 | 25 | 348 |
-| U. Tushar Karthick (`Fir3TK`) | 2 | 3 | 137 | 1 | 136 |
-| **Project Total (reconciled)** | **40** | **42** | **9,960** | **177** | **9,783** |
-
-### Documentation (`*.md`, `docs/`, `LICENSE`, `NOTICE`)
-
-| Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
-|---|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 17 | 28 | 2,759 | 1,135 | 1,624 |
-| Mugilan S | 5 | 5 | 540 | 22 | 518 |
-| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish.V (`EMINENCE`) | 1 | 1 | 4 | 1 | 3 |
-| U. Tushar Karthick (`Fir3TK`) | 4 | 22 | 889 | 231 | 658 |
-| **Project Total (reconciled)** | **27** | **31** | **4,192** | **1,389** | **2,803** |
-
-*(Note: Chris's documentation count includes `b4febe0`, `fe0bb36`, `4545015`, and the 20 consolidated READMEs removed in `51da54c`.)*
-
-### Curated Datasets & Scenarios (`data/`, `scenarios/`)
-
-| Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
-|---|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 2 | 3 | 43 | 44 | -1 |
-| Mugilan S | 0 | 0 | 0 | 0 | 0 |
-| Varun Prasath M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
-| Harish.V (`EMINENCE`) | 0 | 0 | 0 | 0 | 0 |
-| U. Tushar Karthick (`Fir3TK`) | 2 | 5 | 154 | 0 | 154 |
-| **Project Total (reconciled)** | **6** | **13** | **20,000** | **49** | **19,951** |
-
-*(Note: Large JSON snapshot files inflate raw line counts in `data/`; dataset lines are reported separately from source code so they do not distort application LOC.)*
-
-### Config & Infrastructure (`.github/`, `deployment/`, manifests, `.gitignore`)
-
-| Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
-|---|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 5 | 8 | 215 | 18 | 197 |
-| Mugilan S | 1 | 4 | 26 | 1 | 25 |
-| Varun Prasath M (`VarunPrasath181`) | 0 | 0 | 0 | 0 | 0 |
-| Harish.V (`EMINENCE`) | 2 | 1 | 3 | 3 | 0 |
-| U. Tushar Karthick (`Fir3TK`) | 2 | 8 | 145 | 5 | 140 |
-| **Project Total (reconciled)** | **10** | **13** | **389** | **27** | **362** |
-
-### Combined Total (All Included Categories — Excl. Lockfile, Binaries, Duplicates & Merges)
-
-| Contributor | Commits | Files Changed | Lines Added | Lines Deleted | Net LOC |
-|---|---:|---:|---:|---:|---:|
-| Chris Darius Fredrick (`RocketBuddyBro`) | 44 | 147 | 22,694 | 1,878 | 20,816 |
-| Mugilan S | 16 | 38 | 5,618 | 585 | 5,033 |
-| Varun Prasath M (`VarunPrasath181`) | 2 | 8 | 19,803 | 5 | 19,798 |
-| Harish.V (`EMINENCE`) | 7 | 23 | 1,041 | 332 | 709 |
-| U. Tushar Karthick (`Fir3TK`) | 4 | 50 | 2,282 | 348 | 1,934 |
-| **Project Total (reconciled)** | **73** | **175** | **51,438** | **3,148** | **48,290** |
-
-*Excluded generated lockfile (`frontend/package-lock.json`, reference only):* Mugilan S (`c8f9c4c`): +1,068 / -1 (+1,067 net); U. Tushar Karthick (`f06b74a`): +985 / -0 (+985 net); total +2,053 / -1 (+2,052 net).
-
-### Reproducing These Statistics
-
-**Script availability note:** The helper script `compute_loc_stats.py` used to aggregate these tables during the `2026-12-29` and `2026-12-30` audits does **not** exist in this repository or its Git history (no repository path or script commit hash is available). The underlying figures can be reproduced directly against the pinned snapshot commit `9937b60` (`9937b60e41c2123ef8828c30427b80227291d9c244117548e2b5b25ce31172e2`) using the commands below together with the email mappings, exclusions, and category rules documented above:
-
-```bash
-SNAPSHOT=9937b60
-
-# 1. Inspect non-merge commit stats with rename detection at the snapshot commit
-git log "$SNAPSHOT" --no-merges -M --numstat --format="COMMIT:%H|%an|%ae|%s"
-
-# 2. Verify duplicate commits via stable patch-id
-git show c8f9c4c | git patch-id --stable
-git show 4e7e3d4 | git patch-id --stable
-git show 8e1e419 | git patch-id --stable
-git show 98489e6 | git patch-id --stable
-
-# 3. Verify total tracked lines at the snapshot commit against the empty tree
-EMPTY_TREE=$(git hash-object -t tree --stdin </dev/null)
-git diff --numstat "$EMPTY_TREE" "$SNAPSHOT"
-```
-
-LOC totals are **not** measures of code quality or productivity.
+*Note: Folder-level `README.md` files under `data/` and `scenarios/` are treated as documentation, not datasets. `compute_loc_stats.py` is not committed in this repository; raw numbers are reproducible via `git log 1eb511c --no-merges -M --numstat`.*
 
 ---
 
@@ -347,6 +228,7 @@ Primary subsystem ownership does **not** automatically establish sole authorship
 | `2026-12-29` | Initial comprehensive attribution & LOC audit (`HEAD = b4febe0`) | Recorded all five contributor attributions, reconciled category-separated LOC snapshot (excluding merges, lockfile, `.pyc` binaries, and duplicate commits `4e7e3d4` and `98489e6`), documented third-party data/dependency licenses and unresolved verification items, and clarified separation between `LICENSE`, `NOTICE`, and `CREDITS.md`. |
 | `2026-12-29` | Updated LOC snapshot (`HEAD = 5a7da06`) | Refreshed statistics through `5a7da06` (70 attributed non-merge commits, 48,239 combined net LOC, 25,124 source + tests net LOC) and updated `Co-authored-by:` list to include Harish.V's `a2f653d` and `2875fbf`. |
 | `2026-12-30` | Updated contributions & LOC snapshot (`HEAD = 9937b60`) | Recorded recent engineering updates from Chris (`9c5517f`, `8fe55f0`, `9da96f9`, `5a7da06`), Mugilan (`369c15e`, `09adba7`, `3570308`, Ocean blue `f44308a`, Sunset `d89c365`), and Harish (`a2f653d`/`71ea387`, `2875fbf`, `684b9aa`/`9937b60`); refreshed LOC snapshot to `9937b60` (73 non-merge commits, 48,290 combined net LOC); added fairness & team-recognition statement. |
+| `2026-12-30` | Category-order correction & streamlined stats (`HEAD = 1eb511c`) | Moved `data/README.md` and `scenarios/README.md` into Documentation (`*.md`) so Chris's data bucket reflects `data/demo_shipments_extra.json` (`+43`, not `-1`); trimmed stats section to two concise tables (**Code** and **Curated Datasets & Scenarios**) while preserving all attribution, licensing, and historical records. |
 
 ---
 
