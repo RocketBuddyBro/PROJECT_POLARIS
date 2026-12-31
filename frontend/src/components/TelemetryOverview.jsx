@@ -15,12 +15,13 @@ export function TelemetryOverview({ reading, safeRange, holdoverRemaining }) {
   const temp = reading?.temperature;
   const outside = Number.isFinite(Number(temp)) && safeRange &&
     (temp < safeRange.min_temp || temp > safeRange.max_temp);
+  const stateClass = outside ? "state-danger" : reading ? "state-good" : "state-awaiting";
 
   return (
     <article className="panel overview-card">
       <div className="panel-heading">
         <div><p className="eyebrow">CARGO CONDITION</p><h2>Live telemetry</h2></div>
-        <span className={`state-pill ${outside ? "state-danger" : "state-good"}`}>{outside ? "OUT OF RANGE" : reading ? "IN RANGE" : "AWAITING DATA"}</span>
+        <span className={`state-pill ${stateClass}`}>{outside ? "OUT OF RANGE" : reading ? "IN RANGE" : "AWAITING DATA"}</span>
       </div>
       <div className="metric-pair">
         <div><span>Temperature</span><strong>{formatTemperature(temp)}</strong></div>

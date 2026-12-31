@@ -21,6 +21,29 @@ const DIVERSION_COLOR = "#22d3ee";
 // driving a specific alternative road toward the original destination.
 const APPLIED_ROUTE_COLOR = "#4d9fff";
 
+const MAP_VIEWS = {
+  street: {
+    label: "Street",
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution: "&copy; OpenStreetMap contributors",
+    subdomains: ["a", "b", "c"],
+    maxNativeZoom: 19,
+  },
+  satellite: {
+    label: "Satellite",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    attribution: "Tiles &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    maxNativeZoom: 19,
+  },
+  terrain: {
+    label: "Terrain",
+    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    attribution: "Map data &copy; OpenStreetMap contributors, SRTM | Map style &copy; OpenTopoMap (CC-BY-SA)",
+    subdomains: ["a", "b", "c"],
+    maxNativeZoom: 17,
+  },
+};
+
 const depotIcon = L.divIcon({
   className: "depot-marker",
   html: "<span>❄</span>",
@@ -72,6 +95,11 @@ export function formatDelta(value, unit) {
 }
 
 export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute, alerts, queueStatus, diversion, routeOverride, previewedAlternativeIndex = null, depotReached = false }) {
+  const [mapView, setMapView] = useState(() => {
+    const savedView = window.localStorage.getItem("polaris-map-view");
+    return Object.prototype.hasOwnProperty.call(MAP_VIEWS, savedView) ? savedView : "street";
+  });
+  const selectedMapView = MAP_VIEWS[mapView];
   const waypointRoute = shipment?.route?.length
     ? shipment.route
     : shipment
@@ -199,24 +227,46 @@ export function ShipmentMap({ theme = "light", shipment, reading, risk, reroute,
           <p className="eyebrow">ROUTE TRACKING</p>
           <h2>{shipment?.shipment_id || "Shipment route"}</h2>
         </div>
-        <span className={`map-risk ${String(risk?.level || "").toLowerCase()}`}>Route risk · {risk?.level ? String(risk.level).toUpperCase() : "--"}</span>
+        <div className="map-heading-tools">
+          <label className="map-view-control">
+            <span>MAP VIEW</span>
+            <select
+              aria-label="Map view"
+              value={mapView}
+              onChange={(event) => {
+                setMapView(event.target.value);
+                window.localStorage.setItem("polaris-map-view", event.target.value);
+              }}
+            >
+              {Object.entries(MAP_VIEWS).map(([value, view]) => (
+                <option key={value} value={value}>{view.label}</option>
+              ))}
+            </select>
+          </label>
+          <span className={`map-risk ${String(risk?.level || "").toLowerCase()}`}>Route risk · {risk?.level ? String(risk.level).toUpperCase() : "--"}</span>
+        </div>
       </div>
       <MapContainer
-        className={theme === "light"
-          ? "shipment-map"
+        className={`shipment-map ${theme === "light"
+          ? ""
           : theme === "ocean"
-            ? "shipment-map shipment-map-ocean"
+            ? "shipment-map-ocean"
             : theme === "sunset"
-              ? "shipment-map shipment-map-sunset"
-            : "shipment-map shipment-map-dark"}
+              ? "shipment-map-sunset"
+              : "shipment-map-dark"} map-view-${mapView}`}
         key={`${shipment?.shipment_id || "empty"}-${theme}`}
         center={[center.lat, center.lon]}
         zoom={6}
+        maxZoom={19}
         scrollWheelZoom
       >
         <TileLayer
-          attribution="&copy; OpenStreetMap contributors"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          key={mapView}
+          attribution={selectedMapView.attribution}
+          url={selectedMapView.url}
+          {...(selectedMapView.subdomains ? { subdomains: selectedMapView.subdomains } : {})}
+          maxZoom={19}
+          maxNativeZoom={selectedMapView.maxNativeZoom}
         />
         {activeRoutePositions.length > 1 && (
           <Polyline
