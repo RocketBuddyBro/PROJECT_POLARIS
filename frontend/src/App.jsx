@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertPanel } from "./components/AlertPanel";
 import { AuditCard } from "./components/AuditCard";
 import { AuthControl } from "./components/AuthControl";
@@ -20,6 +20,16 @@ const themes = [
   ["aurora", "Aurora"],
   ["ocean", "Ocean blue"],
   ["sunset", "Sunset"],
+  ["christmas", "Christmas"],
+  ["forest", "Forest"],
+  ["autumn", "Autumn"],
+];
+
+const homeTabs = [
+  ["overview", "Operations overview"],
+  ["route", "Route & environment"],
+  ["telemetry", "Telemetry"],
+  ["assurance", "Assurance"],
 ];
 
 export default function App() {
@@ -28,6 +38,12 @@ export default function App() {
     const savedTheme = window.localStorage.getItem("polaris-theme");
     return themes.some(([value]) => value === savedTheme) ? savedTheme : "light";
   });
+  const [primaryView, setPrimaryView] = useState("home");
+  const [homeTab, setHomeTab] = useState("overview");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => window.localStorage.getItem("polaris-sidebar-collapsed") === "true",
+  );
+  const homeTabRefs = useRef({});
   // Re-route stepper preview: the route_index currently highlighted on
   // the map (0 = primary, 1..n = alternatives; null = nothing previewed).
   const [routePreviewIndex, setRoutePreviewIndex] = useState(null);
@@ -75,47 +91,101 @@ export default function App() {
     window.localStorage.setItem("polaris-theme", theme);
   }, [theme]);
 
+  useEffect(() => {
+    window.localStorage.setItem("polaris-sidebar-collapsed", String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
+
+  const selectPrimaryView = (view) => {
+    setPrimaryView(view);
+    if (view === "home") setHomeTab("overview");
+  };
+
+  const titleByView = {
+    home: homeTabs.find(([value]) => value === homeTab)?.[1] || "Operations overview",
+    account: "Account management",
+    settings: "Settings",
+  };
+
   return (
-    <div className="workspace-shell">
-      <aside className="sidebar">
-        <a className="brand-lockup" href="#overview" aria-label="POLARIS operations home">
+    <div className={`workspace-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
+      <aside className="sidebar" aria-label="Main navigation">
+        <a
+          className="brand-lockup"
+          href="#home"
+          aria-label="POLARIS operations home"
+          onClick={() => selectPrimaryView("home")}
+        >
           <span className="brand-mark" aria-hidden="true">P</span>
           <span className="brand-name">POLARIS<small>OPERATIONS</small></span>
         </a>
-        <nav className="primary-nav" aria-label="Dashboard sections">
+        <nav className="primary-nav" aria-label="Main sections">
           <span className="nav-caption">WORKSPACE</span>
-          <a className="nav-link nav-link-active" href="#overview" aria-current="page">
-            <span className="nav-icon" aria-hidden="true">01</span>Overview
-          </a>
-          <a className="nav-link" href="#route">
-            <span className="nav-icon" aria-hidden="true">02</span>Route &amp; environment
-          </a>
-          <a className="nav-link" href="#telemetry">
-            <span className="nav-icon" aria-hidden="true">03</span>Telemetry
-          </a>
-          <span className="nav-caption nav-caption-spaced">GOVERNANCE</span>
-          <a className="nav-link" href="#assurance">
-            <span className="nav-icon" aria-hidden="true">04</span>Trust &amp; audit
-          </a>
+          <button
+            type="button"
+            className={`nav-link ${primaryView === "account" ? "nav-link-active" : ""}`}
+            aria-current={primaryView === "account" ? "page" : undefined}
+            onClick={() => selectPrimaryView("account")}
+            title="Account management"
+          >
+            <span className="nav-icon" aria-hidden="true">◎</span><span className="nav-label">Account management</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-link ${primaryView === "settings" ? "nav-link-active" : ""}`}
+            aria-current={primaryView === "settings" ? "page" : undefined}
+            onClick={() => selectPrimaryView("settings")}
+            title="Settings"
+          >
+            <span className="nav-icon" aria-hidden="true">⚙</span><span className="nav-label">Settings</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-link ${primaryView === "home" ? "nav-link-active" : ""}`}
+            aria-current={primaryView === "home" ? "page" : undefined}
+            onClick={() => selectPrimaryView("home")}
+            title="Home"
+          >
+            <span className="nav-icon" aria-hidden="true">⌂</span><span className="nav-label">Home</span>
+          </button>
         </nav>
         <div className="sidebar-footer">
           <span className="sidebar-footer-label">LIVE DATA</span>
           <strong>{dashboard.loadError ? "Service unavailable" : dashboard.shipments.length ? "Connected" : "Waiting for data"}</strong>
           <p>{dashboard.loadError ? "Reconnect the shipment service to restore live operations." : "Shipment and telemetry updates appear here."}</p>
         </div>
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
+          aria-expanded={!sidebarCollapsed}
+          onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+        >
+          <span aria-hidden="true">{sidebarCollapsed ? "›" : "‹"}</span>
+          <span className="nav-label">{sidebarCollapsed ? "Expand menu" : "Hide menu"}</span>
+        </button>
       </aside>
 
-      <main className="control-room" id="overview">
+      <main className="control-room" id="home">
+        <div className={`theme-atmosphere atmosphere-${theme}`} aria-hidden="true">
+          {!(primaryView === "home" && homeTab === "route") &&
+            ["christmas", "forest", "autumn"].includes(theme) &&
+            Array.from({ length: 16 }, (_, index) => (
+            <span
+              key={index}
+              style={{
+                "--particle-x": `${(index * 37) % 100}%`,
+                "--particle-delay": `${(index % 8) * -1.7}s`,
+                "--particle-duration": `${12 + (index % 5) * 2}s`,
+                "--particle-size": `${12 + (index % 4) * 3}px`,
+              }}
+            >
+              {theme === "christmas" ? "❄" : theme === "forest" ? "🍃" : "🍂"}
+            </span>
+          ))}
+        </div>
         <header className="topbar">
-          <div className="breadcrumb"><span>Workspace</span><b>/</b><strong>Overview</strong></div>
+          <div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{titleByView[primaryView]}</strong></div>
           <div className="topbar-tools">
-            <AuthControl
-              user={dashboard.authUser}
-              busy={dashboard.authBusy}
-              error={dashboard.authError}
-              onLogin={dashboard.login}
-              onLogout={dashboard.logout}
-            />
             <label className="theme-control">
               <span>THEME</span>
               <select aria-label="Color theme" value={theme} onChange={(event) => setTheme(event.target.value)}>
@@ -130,11 +200,49 @@ export default function App() {
           </div>
         </header>
 
+        {primaryView === "home" && (
+          <nav className="home-tabs" role="tablist" aria-label="Home dashboard sections">
+            {homeTabs.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                id={`home-tab-${value}`}
+                aria-selected={homeTab === value}
+                aria-controls={`home-panel-${value}`}
+                className={`home-tab${homeTab === value ? " home-tab-active" : ""}`}
+                tabIndex={homeTab === value ? 0 : -1}
+                ref={(element) => { homeTabRefs.current[value] = element; }}
+                onClick={() => setHomeTab(value)}
+                onKeyDown={(event) => {
+                  const currentIndex = homeTabs.findIndex(([tabValue]) => tabValue === value);
+                  let nextIndex = currentIndex;
+                  if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % homeTabs.length;
+                  else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + homeTabs.length) % homeTabs.length;
+                  else if (event.key === "Home") nextIndex = 0;
+                  else if (event.key === "End") nextIndex = homeTabs.length - 1;
+                  else return;
+                  event.preventDefault();
+                  const nextTab = homeTabs[nextIndex][0];
+                  setHomeTab(nextTab);
+                  homeTabRefs.current[nextTab]?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
+
         <section className="page-intro">
           <div>
             <p className="eyebrow">COLD-CHAIN MONITORING</p>
-            <h1>Operations overview</h1>
-            <p>Shipment condition, route exposure, and data integrity in one place.</p>
+            <h1>{titleByView[primaryView]}</h1>
+            <p>{primaryView === "home"
+              ? "Shipment condition, route exposure, and data integrity in one place."
+              : primaryView === "account"
+                ? "Manage your POLARIS identity and review shipment access."
+                : "Adjust appearance and operational preferences."}</p>
           </div>
           <span className={`monitoring-label monitoring-${dashboard.telemetryStatus}`}><i aria-hidden="true" /> {monitoringLabel}</span>
         </section>
@@ -225,103 +333,308 @@ export default function App() {
             </div>
           )}
 
-        <ControlBar
-          shipments={dashboard.shipments}
-          selectedId={dashboard.selectedId}
-          onSelect={dashboard.setSelectedId}
-          onStart={dashboard.startSimulation}
-          onFastForward={dashboard.fastForwardJourney}
-          onStop={dashboard.stopSimulation}
-          onSpeedChange={dashboard.updateJourneySpeed}
-          journeySpeed={dashboard.journeySpeed}
-          onScenario={dashboard.triggerScenario}
-          onReset={dashboard.resetDemo}
-          onDivert={dashboard.divertToDepot}
-          onRestoreRoute={dashboard.restoreRoute}
-          onApplyRoute={dashboard.applyRoute}
-          simulationRunning={dashboard.simulationRunning}
-          journeyComplete={dashboard.telemetryLive && dashboard.reading?.route_progress >= 1}
-          telemetryLive={dashboard.telemetryLive}
-          busy={dashboard.busy}
-          resetBusy={dashboard.resetBusy}
-          divertBusy={dashboard.rerouteBusy}
-          divertSuggested={planBSuggested}
-          diversionActive={Boolean(dashboard.diversion)}
-          divertOptions={dashboard.nearbyDepots}
-          routeOptions={dashboard.routeOptions}
-          onRoutePreviewChange={setRoutePreviewIndex}
-          resetEpoch={dashboard.dataEpoch}
-        />
-
-        <JourneyProgress
-          shipment={dashboard.shipment}
-          reading={dashboard.reading}
-          reroute={dashboard.rerouteOptions}
-          diversion={dashboard.diversion}
-          routeOverride={dashboard.routeOverride}
-        />
-
-        <EnvironmentalStrip data={dashboard.environmental} />
-
-        <section className="workspace-grid" id="route" aria-label="Shipment route and status">
-          <ShipmentMap
-            theme={theme}
-            shipment={dashboard.shipment}
-            reading={dashboard.reading}
-            risk={dashboard.risk}
-            reroute={dashboard.rerouteOptions}
-            alerts={dashboard.alerts}
-            queueStatus={dashboard.queueStatus}
-            diversion={dashboard.diversion}
-            routeOverride={dashboard.routeOverride}
-            depotReached={dashboard.depotReached}
-            previewedAlternativeIndex={
-              Number.isFinite(routePreviewIndex) && routePreviewIndex >= 1
-                ? routePreviewIndex
-                : null
-            }
+        <section className="home-workspace" hidden={primaryView !== "home"}>
+          <ControlBar
+            shipments={dashboard.shipments}
+            selectedId={dashboard.selectedId}
+            onSelect={dashboard.setSelectedId}
+            onStart={dashboard.startSimulation}
+            onFastForward={dashboard.fastForwardJourney}
+            onStop={dashboard.stopSimulation}
+            onSpeedChange={dashboard.updateJourneySpeed}
+            journeySpeed={dashboard.journeySpeed}
+            onScenario={dashboard.triggerScenario}
+            onReset={dashboard.resetDemo}
+            onDivert={dashboard.divertToDepot}
+            onRestoreRoute={dashboard.restoreRoute}
+            onApplyRoute={dashboard.applyRoute}
+            simulationRunning={dashboard.simulationRunning}
+            journeyComplete={dashboard.telemetryLive && dashboard.reading?.route_progress >= 1}
+            telemetryLive={dashboard.telemetryLive}
+            busy={dashboard.busy}
+            resetBusy={dashboard.resetBusy}
+            divertBusy={dashboard.rerouteBusy}
+            divertSuggested={planBSuggested}
+            diversionActive={Boolean(dashboard.diversion)}
+            divertOptions={dashboard.nearbyDepots}
+            routeOptions={dashboard.routeOptions}
+            onRoutePreviewChange={setRoutePreviewIndex}
+            resetEpoch={dashboard.dataEpoch}
           />
-          <div className="side-column">
-            <TelemetryOverview
+
+          <section
+            id="home-panel-overview"
+            role="tabpanel"
+            aria-labelledby="home-tab-overview"
+            hidden={homeTab !== "overview"}
+            className="home-tab-panel"
+          >
+            {homeTab === "overview" && (
+              <>
+            <JourneyProgress
+              shipment={dashboard.shipment}
               reading={dashboard.reading}
-              safeRange={dashboard.shipment?.holdover_spec}
-              holdoverRemaining={dashboard.holdoverRemaining}
+              reroute={dashboard.rerouteOptions}
+              diversion={dashboard.diversion}
+              routeOverride={dashboard.routeOverride}
             />
-            <RiskPanel risk={dashboard.risk} recommendations={dashboard.recommendations} />
-          </div>
+            <div className="overview-grid">
+              <TelemetryOverview
+                reading={dashboard.reading}
+                safeRange={dashboard.shipment?.holdover_spec}
+                holdoverRemaining={dashboard.holdoverRemaining}
+              />
+              <RiskPanel risk={dashboard.risk} recommendations={dashboard.recommendations} />
+            </div>
+              </>
+            )}
+          </section>
+
+          <section
+            id="home-panel-route"
+            role="tabpanel"
+            aria-labelledby="home-tab-route"
+            hidden={homeTab !== "route"}
+            className="home-tab-panel"
+          >
+            {homeTab === "route" && (
+              <>
+            <EnvironmentalStrip data={dashboard.environmental} />
+            <section className="workspace-grid" id="route" aria-label="Shipment route and status">
+              <ShipmentMap
+                theme={theme}
+                shipment={dashboard.shipment}
+                reading={dashboard.reading}
+                risk={dashboard.risk}
+                reroute={dashboard.rerouteOptions}
+                alerts={dashboard.alerts}
+                queueStatus={dashboard.queueStatus}
+                diversion={dashboard.diversion}
+                routeOverride={dashboard.routeOverride}
+                depotReached={dashboard.depotReached}
+                previewedAlternativeIndex={
+                  Number.isFinite(routePreviewIndex) && routePreviewIndex >= 1
+                    ? routePreviewIndex
+                    : null
+                }
+              />
+              <div className="side-column">
+                <TelemetryOverview
+                  reading={dashboard.reading}
+                  safeRange={dashboard.shipment?.holdover_spec}
+                  holdoverRemaining={dashboard.holdoverRemaining}
+                />
+                <RiskPanel risk={dashboard.risk} recommendations={dashboard.recommendations} />
+              </div>
+            </section>
+              </>
+            )}
+          </section>
+
+          <section
+            id="home-panel-telemetry"
+            role="tabpanel"
+            aria-labelledby="home-tab-telemetry"
+            hidden={homeTab !== "telemetry"}
+            className="home-tab-panel"
+          >
+            {homeTab === "telemetry" && (
+              <>
+            <section className="dashboard-section" id="telemetry" aria-labelledby="telemetry-heading">
+              <div className="section-heading">
+                <div><p className="eyebrow">SHIPMENT PERFORMANCE</p><h2 id="telemetry-heading">Telemetry trends</h2></div>
+                <span>Temperature &amp; humidity</span>
+              </div>
+              <TelemetryCharts
+                readings={dashboard.readings}
+                safeRange={dashboard.shipment?.holdover_spec}
+              />
+            </section>
+              </>
+            )}
+          </section>
+
+          <section
+            id="home-panel-assurance"
+            role="tabpanel"
+            aria-labelledby="home-tab-assurance"
+            hidden={homeTab !== "assurance"}
+            className="home-tab-panel"
+          >
+            {homeTab === "assurance" && (
+              <>
+            <section className="dashboard-section" id="assurance" aria-labelledby="assurance-heading">
+              <div className="section-heading">
+                <div><p className="eyebrow">VERIFICATION &amp; RESPONSE</p><h2 id="assurance-heading">Operational assurance</h2></div>
+                <span>Trust, events &amp; audit</span>
+              </div>
+              <div className="assurance-grid">
+                <TrustFirewall reading={dashboard.reading} readings={dashboard.readings} risk={dashboard.risk} />
+                <AlertPanel
+                  alerts={dashboard.alerts}
+                  error={dashboard.alertError}
+                  onAcknowledge={dashboard.acknowledgeAlert}
+                  acknowledging={dashboard.acknowledging}
+                />
+                <AuditCard
+                  status={dashboard.auditStatus}
+                  busy={dashboard.auditBusy}
+                  onVerify={dashboard.verifyAudit}
+                />
+              </div>
+            </section>
+              </>
+            )}
+          </section>
         </section>
 
-        <section className="dashboard-section" id="telemetry" aria-labelledby="telemetry-heading">
-          <div className="section-heading">
-            <div><p className="eyebrow">SHIPMENT PERFORMANCE</p><h2 id="telemetry-heading">Telemetry trends</h2></div>
-            <span>Temperature &amp; humidity</span>
+        {primaryView === "account" && (
+          <section className="account-view" aria-labelledby="account-heading">
+          <div className="view-heading">
+            <p className="eyebrow">IDENTITY &amp; ACCESS</p>
+            <h2 id="account-heading">Your account</h2>
+            <p>Sign in to view your account details and shipment access.</p>
           </div>
-          <TelemetryCharts
-            readings={dashboard.readings}
-            safeRange={dashboard.shipment?.holdover_spec}
-          />
-        </section>
+          {dashboard.authUser ? (
+            <div className="account-grid">
+              <section className="panel account-card">
+                <div className="section-heading">
+                  <div><p className="eyebrow">SIGNED-IN PROFILE</p><h2>Account information</h2></div>
+                  <AuthControl
+                    user={dashboard.authUser}
+                    busy={dashboard.authBusy}
+                    error={dashboard.authError}
+                    onLogin={dashboard.login}
+                    onLogout={dashboard.logout}
+                  />
+                </div>
+                <dl className="account-details">
+                  <div><dt>Username</dt><dd>{dashboard.authUser.username || "—"}</dd></div>
+                  <div><dt>Role</dt><dd>{dashboard.authUser.role || "Not specified"}</dd></div>
+                  <div><dt>Identity provider</dt><dd>{dashboard.authUser.issuer || "Not specified"}</dd></div>
+                  <div><dt>Authentication</dt><dd>{dashboard.authEnabled ? "Enabled" : "Not enabled"}</dd></div>
+                  <div><dt>Session expires</dt><dd>{dashboard.authUser.expires_at || "Not reported"}</dd></div>
+                </dl>
+              </section>
+              <section className="panel account-card">
+                <div className="section-heading">
+                  <div><p className="eyebrow">WORKSPACE SHIPMENTS</p><h2>Available shipments</h2></div>
+                  <span>{dashboard.shipments.length} {dashboard.shipments.length === 1 ? "shipment" : "shipments"}</span>
+                </div>
+                <p className="account-access-note">These shipments are currently available in this workspace.</p>
+                {dashboard.shipments.length ? (
+                  <ul className="shipment-access-list">
+                    {dashboard.shipments.map((item) => (
+                      <li key={item.shipment_id}>
+                        <strong>{item.shipment_id}</strong>
+                        <span>{item.origin?.name || "Origin"} <i aria-hidden="true">→</i> {item.destination?.name || "Destination"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted-copy">No shipments are currently available to this session.</p>
+                )}
+              </section>
+            </div>
+          ) : (
+            <section className="panel sign-in-card">
+              <div className="account-empty-mark" aria-hidden="true">◎</div>
+              <div>
+                <h2>Sign in to POLARIS</h2>
+                <p>Your profile and shipment access will appear here after you sign in.</p>
+              </div>
+              <AuthControl
+                user={dashboard.authUser}
+                busy={dashboard.authBusy}
+                error={dashboard.authError}
+                onLogin={dashboard.login}
+                onLogout={dashboard.logout}
+              />
+            </section>
+          )}
+          </section>
+        )}
 
-        <section className="dashboard-section" id="assurance" aria-labelledby="assurance-heading">
-          <div className="section-heading">
-            <div><p className="eyebrow">VERIFICATION &amp; RESPONSE</p><h2 id="assurance-heading">Operational assurance</h2></div>
-            <span>Trust, events &amp; audit</span>
+        {primaryView === "settings" && (
+          <section className="settings-view" aria-labelledby="settings-heading">
+          <div className="view-heading">
+            <p className="eyebrow">PREFERENCES</p>
+            <h2 id="settings-heading">Workspace settings</h2>
+            <p>Changes here use the same controls and live state as the operations workspace.</p>
           </div>
-          <div className="assurance-grid">
-          <TrustFirewall reading={dashboard.reading} readings={dashboard.readings} risk={dashboard.risk} />
-          <AlertPanel
-            alerts={dashboard.alerts}
-            error={dashboard.alertError}
-            onAcknowledge={dashboard.acknowledgeAlert}
-            acknowledging={dashboard.acknowledging}
-          />
-          <AuditCard
-            status={dashboard.auditStatus}
-            busy={dashboard.auditBusy}
-            onVerify={dashboard.verifyAudit}
-          />
+          <div className="settings-grid">
+            <section className="panel settings-card">
+              <div className="settings-card-copy">
+                <p className="eyebrow">APPEARANCE</p>
+                <h2>Workspace theme</h2>
+                <p>Choose a color palette and its ambient visual effect.</p>
+              </div>
+              <label className="settings-field">
+                <span>Color theme</span>
+                <select aria-label="Settings color theme" value={theme} onChange={(event) => setTheme(event.target.value)}>
+                  {themes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            </section>
+            <section className="panel settings-card">
+              <div className="settings-card-copy">
+                <p className="eyebrow">OPERATIONS</p>
+                <h2>Active shipment</h2>
+                <p>Choose which shipment the dashboard monitors and controls.</p>
+              </div>
+              <label className="settings-field">
+                <span>Shipment</span>
+                <select
+                  aria-label="Settings shipment"
+                  value={dashboard.selectedId}
+                  onChange={(event) => dashboard.setSelectedId(event.target.value)}
+                  disabled={!dashboard.shipments.length}
+                >
+                  {!dashboard.shipments.length && <option value="">No shipments available</option>}
+                  {dashboard.shipments.map((item) => (
+                    <option key={item.shipment_id} value={item.shipment_id}>{item.shipment_id}</option>
+                  ))}
+                </select>
+              </label>
+            </section>
+            <section className="panel settings-card">
+              <div className="settings-card-copy">
+                <p className="eyebrow">SIMULATION</p>
+                <h2>Journey speed</h2>
+                <p>Adjust the demo journey playback speed along the route.</p>
+              </div>
+              <label className="settings-field settings-speed">
+                <span>Demo speed <strong>{dashboard.journeySpeed}×</strong></span>
+                <input
+                  type="range"
+                  min="1"
+                  max="1000"
+                  step="1"
+                  aria-label="Settings demo journey speed"
+                  value={dashboard.journeySpeed}
+                  onChange={(event) => dashboard.updateJourneySpeed(Number(event.target.value))}
+                  disabled={!dashboard.selectedId || dashboard.busy}
+                />
+              </label>
+            </section>
+            <section className="panel settings-card">
+              <div className="settings-card-copy">
+                <p className="eyebrow">NAVIGATION</p>
+                <h2>Sidebar visibility</h2>
+                <p>Collapse the navigation to give the workspace more room.</p>
+              </div>
+              <button
+                type="button"
+                className="button button-subtle"
+                aria-label={sidebarCollapsed ? "Expand sidebar from settings" : "Collapse sidebar from settings"}
+                onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+              >
+                {sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+              </button>
+            </section>
           </div>
-        </section>
+          </section>
+        )}
       </main>
     </div>
   );

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { TelemetryOverview } from "./components/TelemetryOverview";
 import { TrustFirewall } from "./components/TrustFirewall";
 
 vi.mock("react-leaflet", () => ({
@@ -151,6 +152,7 @@ describe("POLARIS dashboard", () => {
     const user = userEvent.setup();
     render(<App />);
 
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
     await screen.findByTestId("map");
     await user.selectOptions(screen.getByRole("combobox", { name: "Color theme" }), "sunset");
 
@@ -159,10 +161,67 @@ describe("POLARIS dashboard", () => {
     expect(screen.getByTestId("map")).toHaveClass("shipment-map-sunset");
   });
 
+  it("organizes Home into tabs and mounts the map in Route & environment", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    expect(document.getElementById("home-panel-overview")).toBeInTheDocument();
+    const header = document.querySelector(".topbar");
+    const tabs = document.querySelector(".home-tabs");
+    const intro = document.querySelector(".page-intro");
+    expect(header.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tabs.compareDocumentPosition(intro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId("map")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Color theme" }), "christmas");
+    expect(document.querySelectorAll(".theme-atmosphere > span")).toHaveLength(16);
+
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
+    expect(await screen.findByTestId("map")).toBeInTheDocument();
+    expect(document.querySelectorAll(".theme-atmosphere > span")).toHaveLength(0);
+    await user.click(screen.getByRole("tab", { name: "Telemetry" }));
+    expect(await screen.findByRole("heading", { name: "Telemetry trends" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Assurance" }));
+    expect(await screen.findByRole("heading", { name: "Operational assurance" })).toBeInTheDocument();
+  });
+
+  it("styles the awaiting telemetry state as a neutral themed status", () => {
+    render(<TelemetryOverview reading={null} safeRange={null} holdoverRemaining={null} />);
+
+    expect(screen.getByText("AWAITING DATA")).toHaveClass("state-awaiting");
+  });
+
+  it("supports sidebar collapse, seasonal themes, and account sign-in entry", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue("VAC-CHN-BLR-001");
+
+    await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(document.querySelector(".workspace-shell")).toHaveClass("sidebar-collapsed");
+    expect(window.localStorage.getItem("polaris-sidebar-collapsed")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Show sidebar" }));
+
+    await user.click(screen.getByRole("button", { name: "Account management" }));
+    expect(await screen.findByRole("heading", { name: "Sign in to POLARIS" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Settings color theme" }), "christmas");
+    expect(document.documentElement).toHaveAttribute("data-theme", "christmas");
+    expect(document.querySelector(".atmosphere-christmas")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Settings shipment" })).toHaveValue("VAC-CHN-BLR-001");
+    expect(screen.getByRole("slider", { name: "Settings demo journey speed" })).toHaveValue("1");
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Settings color theme" }), "forest");
+    expect(document.querySelector(".atmosphere-forest")).toBeInTheDocument();
+  });
+
   it("loads shipments and displays live telemetry", async () => {
+    const user = userEvent.setup();
     render(<App />);
 
     expect(await screen.findByDisplayValue("VAC-CHN-BLR-001")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
     expect(screen.getByTestId("map")).toBeInTheDocument();
 
     const socket = MockWebSocket.instances.find((instance) =>
@@ -295,9 +354,11 @@ describe("POLARIS dashboard", () => {
   });
 
   it("opens an audit integrity popup and displays the verification result", async () => {
+    const user = userEvent.setup();
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
 
+    await user.click(screen.getByRole("tab", { name: "Assurance" }));
     fireEvent.click(screen.getByRole("button", { name: "Verify audit chain" }));
 
     expect(await screen.findByRole("dialog", { name: "Audit integrity" })).toBeInTheDocument();
@@ -448,6 +509,7 @@ describe("POLARIS dashboard", () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("tab", { name: "Assurance" }));
 
     const socket = MockWebSocket.instances.find((instance) => instance.url.endsWith("/ws/alerts"));
     socket.onmessage({
@@ -568,23 +630,28 @@ describe("POLARIS dashboard", () => {
       throw new Error(`Unexpected request: ${url}`);
     });
 
+    const user = userEvent.setup();
     render(<App />);
 
     expect(await screen.findByText("risk service")).toBeInTheDocument();
     expect(screen.getByText("HIGH", { selector: ".risk-badge" })).toBeInTheDocument();
     expect(screen.getByText("75")).toBeInTheDocument();
     expect(screen.getByText("Quarantine and inspect the sensor.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
     expect(screen.getByText("Ambient 34°C")).toBeInTheDocument();
     expect(screen.getByText("720 W/m²")).toBeInTheDocument();
     expect(screen.getByText("high", { selector: ".environment-metric strong" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Assurance" }));
     expect(screen.getByText("VALID HMAC · PHYSICALLY IMPOSSIBLE READING")).toBeInTheDocument();
     expect(screen.getByText("30 / 30")).toBeInTheDocument();
   });
 
   it("shows the synced offline-queue badge and empty reroute state by default", async () => {
+    const user = userEvent.setup();
     render(<App />);
 
     expect(await screen.findByText(/Queue SYNCED/)).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
     expect(screen.getByText("No alternative routes returned")).toBeInTheDocument();
     expect(screen.getByText("live", { exact: true })).toBeInTheDocument();
   });
@@ -605,6 +672,7 @@ describe("POLARIS dashboard", () => {
   });
 
   it("renders reroute alternatives with deltas and provenance", async () => {
+    const user = userEvent.setup();
     globalThis.fetch = createFetchMock({
       "/reroute-options": {
         ...rerouteDefaults,
@@ -622,6 +690,7 @@ describe("POLARIS dashboard", () => {
     });
     render(<App />);
 
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
     expect(await screen.findByText("ALT 1")).toBeInTheDocument();
     expect(screen.getByText("+18.8 km · +19.5 min")).toBeInTheDocument();
   });
@@ -631,6 +700,7 @@ describe("POLARIS dashboard", () => {
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
 
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     const dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText("Username"), "operator");
@@ -640,14 +710,18 @@ describe("POLARIS dashboard", () => {
     expect(await screen.findByText("Signed in as operator (operator).")).toBeInTheDocument();
     expect(screen.getByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
     expect(screen.getByText("operator", { selector: ".auth-role" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Available shipments" })).toBeInTheDocument();
+    expect(within(screen.getByRole("list")).getByText("VAC-CHN-BLR-001")).toBeInTheDocument();
     expect(window.localStorage.getItem("polaris_auth_token")).toBe("demo-access-token");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("restores a stored session via /me and sends the bearer token", async () => {
+    const user = userEvent.setup();
     window.localStorage.setItem("polaris_auth_token", "demo-access-token");
     render(<App />);
 
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     expect(await screen.findByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
     expect(screen.getByText("operator", { selector: ".auth-role" })).toBeInTheDocument();
 
@@ -656,6 +730,7 @@ describe("POLARIS dashboard", () => {
   });
 
   it("clears a stale token when /me answers 401 without breaking the dashboard", async () => {
+    const user = userEvent.setup();
     window.localStorage.setItem("polaris_auth_token", "expired-token");
     globalThis.fetch = createFetchMock({
       "/api/auth/me": () => mockJsonResponse({ detail: "Valid bearer token required" }, 401),
@@ -666,6 +741,7 @@ describe("POLARIS dashboard", () => {
     expect(window.localStorage.getItem("polaris_auth_token")).toBeNull();
     // The dashboard keeps working and offers a fresh sign-in.
     expect(await screen.findByDisplayValue("VAC-CHN-BLR-001")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
@@ -678,12 +754,15 @@ describe("POLARIS dashboard", () => {
     render(<App />);
 
     // Session restored from the stored token...
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     expect(await screen.findByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
     // ...then the control action is refused with 401.
+    await user.click(screen.getByRole("button", { name: "Home" }));
     await user.click(screen.getByRole("button", { name: "Start simulation" }));
     expect(await screen.findByText("Sign in required")).toBeInTheDocument();
     expect(window.localStorage.getItem("polaris_auth_token")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
@@ -702,11 +781,14 @@ describe("POLARIS dashboard", () => {
     });
     render(<App />);
 
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     expect(await screen.findByText("viewer", { selector: ".auth-user" })).toBeInTheDocument();
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("button", { name: "Home" }));
     await user.click(screen.getByRole("button", { name: "Start simulation" }));
     expect(await screen.findByText("Insufficient role for this action")).toBeInTheDocument();
     // A role refusal keeps the session; only the action is blocked.
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     expect(screen.getByText("viewer", { selector: ".auth-user" })).toBeInTheDocument();
     expect(window.localStorage.getItem("polaris_auth_token")).toBe("viewer-token");
   });
@@ -716,6 +798,7 @@ describe("POLARIS dashboard", () => {
     window.localStorage.setItem("polaris_auth_token", "demo-access-token");
     render(<App />);
 
+    await user.click(screen.getByRole("button", { name: "Account management" }));
     expect(await screen.findByText("operator", { selector: ".auth-user" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
@@ -855,6 +938,7 @@ describe("POLARIS dashboard", () => {
     });
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
 
     await user.click(screen.getByRole("button", { name: "Start simulation" }));
     await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());
@@ -1147,6 +1231,7 @@ describe("POLARIS dashboard", () => {
     });
     render(<App />);
     await screen.findByDisplayValue("VAC-CHN-BLR-001");
+    await user.click(screen.getByRole("tab", { name: "Route & environment" }));
 
     await user.click(screen.getByRole("button", { name: "Start simulation" }));
     await waitFor(() => expect(screen.getByText("Simulation started")).toBeInTheDocument());

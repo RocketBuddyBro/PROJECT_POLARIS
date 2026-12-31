@@ -191,12 +191,39 @@ test("shows shipments and core controls", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Operations overview" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Shipment" })).toHaveValue("VAC-CHN-BLR-001");
   await expect(page.getByRole("button", { name: "Start simulation" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Verify audit chain" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cooler failure" })).toBeVisible();
-  // AUTH_ENABLED=false default: no login wall, but the sign-in trigger is
-  // available for the RBAC demo.
+  const themePicker = page.getByRole("combobox", { name: "Color theme" });
+  await themePicker.selectOption("christmas");
+  await expect.poll(() => page.locator(".button-primary").evaluate((button) =>
+    getComputedStyle(button).backgroundImage,
+  )).toContain("rgb(209, 75, 88)");
+  await expect.poll(() => page.locator(".speed-control input").evaluate((slider) =>
+    getComputedStyle(slider).accentColor,
+  )).toBe("rgb(240, 120, 130)");
+  await themePicker.selectOption("autumn");
+  await expect.poll(() => page.locator(".button-primary").evaluate((button) =>
+    getComputedStyle(button).backgroundImage,
+  )).toContain("rgb(215, 131, 67)");
+  await expect.poll(() => page.locator(".speed-control input").evaluate((slider) =>
+    getComputedStyle(slider).accentColor,
+  )).toBe("rgb(233, 163, 91)");
+  await themePicker.selectOption("light");
+  // AUTH_ENABLED=false default: no login wall; account sign-in remains
+  // available from Account management for the RBAC demo.
+  await page.getByRole("button", { name: "Account management" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Home" }).click();
   await expect(page.getByText(/Queue SYNCED/)).toBeVisible();
+  await page.getByRole("tab", { name: "Route & environment" }).click();
+  await expect(page.getByRole("combobox", { name: "Map view" })).toHaveValue("street");
+  await page.getByRole("combobox", { name: "Map view" }).selectOption("satellite");
+  await expect(page.getByRole("combobox", { name: "Map view" })).toHaveValue("satellite");
+  await page.getByRole("combobox", { name: "Map view" }).selectOption("terrain");
+  await expect(page.getByRole("combobox", { name: "Map view" })).toHaveValue("terrain");
+  await page.getByRole("combobox", { name: "Map view" }).selectOption("street");
+  await page.locator(".map-card").scrollIntoViewIfNeeded();
+  const stickyTabsBox = await page.locator(".home-tabs").boundingBox();
+  expect(stickyTabsBox.y).toBeLessThanOrEqual(1);
   await expect(page.getByText("No alternative routes returned")).toBeVisible();
   await expect(page.locator(".reroute-summary .freshness-live")).toBeVisible();
   await expect(page.getByText("4.4°C")).toBeVisible();
@@ -217,12 +244,40 @@ test("shows shipments and core controls", async ({ page }) => {
   await page.getByRole("button", { name: "Stop simulation" }).click();
   await expect(page.getByText("Simulation stopped")).toBeVisible();
 
+  await page.getByRole("tab", { name: "Assurance" }).click();
+  await expect(page.getByRole("button", { name: "Verify audit chain" })).toBeVisible();
   await page.getByRole("button", { name: "Verify audit chain" }).click();
   const auditDialog = page.getByRole("dialog", { name: "Audit integrity" });
   await expect(auditDialog).toBeVisible();
   await expect(auditDialog.getByText("VALID", { exact: true })).toBeVisible();
   await expect(auditDialog.getByText(/^12 entries checked/)).toBeVisible();
   await expect(auditDialog.getByText(/After checking, it is valid!/)).toBeVisible();
+});
+
+test("speed notifications use the Christmas and Autumn theme accents", async ({ page }) => {
+  await page.route("**/api/simulation/speed**", (route) =>
+    route.fulfill({ json: { status: "ok" } }),
+  );
+  await page.goto("/");
+  const themePicker = page.getByRole("combobox", { name: "Color theme" });
+  const speedSlider = page.getByRole("slider", { name: "Demo journey speed" });
+  const speedNotice = page.locator(".notice:not(.notice-error)");
+
+  await expect(speedSlider).toBeEnabled();
+  await themePicker.selectOption("christmas");
+  await speedSlider.focus();
+  await speedSlider.press("End");
+  await expect(page.getByText("Demo journey speed set to 1000×")).toBeVisible();
+  await expect.poll(() => speedNotice.evaluate((notice) =>
+    getComputedStyle(notice).borderLeftColor,
+  )).toBe("rgb(240, 120, 130)");
+
+  await themePicker.selectOption("autumn");
+  await speedSlider.press("Home");
+  await expect(page.getByText("Demo journey speed set to 1×")).toBeVisible();
+  await expect.poll(() => speedNotice.evaluate((notice) =>
+    getComputedStyle(notice).borderLeftColor,
+  )).toBe("rgb(233, 163, 91)");
 });
 
 test("fast-forwards the journey and confirms successful delivery", async ({ page }) => {
@@ -267,6 +322,7 @@ test("fast-forwards the journey and confirms successful delivery", async ({ page
 test("signs in through the auth dialog and shows the role chip", async ({ page }) => {
   await page.goto("/");
 
+  await page.getByRole("button", { name: "Account management" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -316,7 +372,8 @@ test("degrades to local estimates when the intelligence endpoints are unreachabl
 
   // The dashboard stays usable and falls back to the local estimate.
   await expect(page.getByRole("heading", { name: "Operations overview" })).toBeVisible();
-  await expect(page.getByText("FALLBACK", { exact: true })).toBeVisible();
   await expect(page.getByText("local estimate", { exact: true })).toBeVisible();
   await expect(page.getByText("Continue monitoring; cargo is currently within its safe range.")).toBeVisible();
+  await page.getByRole("tab", { name: "Route & environment" }).click();
+  await expect(page.getByText("FALLBACK", { exact: true })).toBeVisible();
 });

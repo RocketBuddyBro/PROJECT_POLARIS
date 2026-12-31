@@ -1,5 +1,6 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ShipmentMap, formatDelta, toLatLng } from "./ShipmentMap";
 
@@ -22,7 +23,14 @@ vi.mock("react-leaflet", () => ({
     </div>
   ),
   Popup: ({ children }) => <div>{children}</div>,
-  TileLayer: () => null,
+  TileLayer: ({ attribution, url, maxNativeZoom }) => (
+    <div
+      data-testid="tile-layer"
+      data-attribution={attribution}
+      data-url={url}
+      data-max-native-zoom={maxNativeZoom}
+    />
+  ),
 }));
 
 vi.mock("leaflet", () => ({
@@ -93,6 +101,33 @@ describe("formatDelta", () => {
 });
 
 describe("ShipmentMap reroute rendering", () => {
+  it("offers street, satellite, and terrain tiles and remembers the selected view", async () => {
+    window.localStorage.removeItem("polaris-map-view");
+    const user = userEvent.setup();
+    render(<ShipmentMap shipment={shipment} reading={null} risk={null} reroute={null} />);
+
+    expect(screen.getByRole("combobox", { name: "Map view" })).toHaveValue("street");
+    expect(screen.getByTestId("tile-layer")).toHaveAttribute(
+      "data-url",
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    );
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Map view" }), "satellite");
+    expect(screen.getByTestId("tile-layer")).toHaveAttribute(
+      "data-url",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    );
+    expect(window.localStorage.getItem("polaris-map-view")).toBe("satellite");
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Map view" }), "terrain");
+    expect(screen.getByTestId("tile-layer")).toHaveAttribute(
+      "data-url",
+      "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    );
+    expect(screen.getByTestId("tile-layer")).toHaveAttribute("data-max-native-zoom", "17");
+    expect(screen.getByTestId("tile-layer").getAttribute("data-attribution")).toContain("OpenTopoMap");
+  });
+
   it("draws current and alternative polylines with converted positions", () => {
     render(
       <ShipmentMap
